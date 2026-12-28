@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parsePassengers as parseHybridOnly } from '../src/hybrid.ts';
 import { parsePassengers } from '../src/parse.ts';
 import { foldAscii } from '../src/normalize.ts';
+import { parseNeuralDateSpan } from '../src/neural/parse-fields.ts';
 
 const OPTS = { flightDate: '2026-06-15', today: '2026-01-10' };
 
@@ -315,6 +316,11 @@ describe('v0.5 audit fixes (Opus 5.6 + Gemini 4 Neon)', () => {
     assert.equal(dob('NGUYEN VAN DUONG 180399').value, '1999-03-18');
     assert.equal(dob('NGUYEN VAN DUONG 18032k').value, '2000-03-18');
     assert.equal(dob('NGUYEN VAN DUONG 18032k1').value, '2001-03-18');
+    // Spaces only: read after a DOB cue
+    for (const [text, iso] of [['18 03 1999', '1999-03-18'], ['18 03 99', '1999-03-18'], ['18 03 2k1', '2001-03-18']]) {
+      assert.equal(dob(`NGUYEN VAN DUONG ngày sinh ${text}`).value, iso, text);
+      assert.equal(parseNeuralDateSpan(text, '2026-01-10').iso, iso, text);
+    }
     assert.equal(dob('NGUYEN VAN DUONG 18032K10').status, 'accepted');
     for (const tail of ['mã đặt chỗ 180399', 'PNR 180399', '0903 120585', '150330']) {
       assert.equal(dob(`NGUYEN VAN DUONG ${tail}`).status, 'missing', tail);

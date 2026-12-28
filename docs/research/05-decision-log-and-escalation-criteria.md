@@ -47,7 +47,7 @@
 - **Vì sao chưa bật mặc định:** Cả 3 tập vẫn là dữ liệu giả lập (95% bootstrap CI của `PEM diff` vẫn cắt qua `0`) và chưa đo release **Hermes trên máy Android yếu thật**. Xem chi tiết đầy đủ tại [06-track-b-neural-hiersepcnn-crf.md](06-track-b-neural-hiersepcnn-crf.md).
 
 ### ADR-007: Track A v2 End-to-End Nitro C++20 (`parse()`, Dynamic `PNR2` v2, Zero JS Heuristics)
-- **Trạng thái:** Đang hoạt động tại **`8db44fe`** (model **`v3.1`**, SHA-256 `8723985d...407a`, trên nền C++20 `aab36a7`; `packages/react-native/`, `models/hiersepcnn-v2/model.pnr2`).
+- **Trạng thái:** Đang hoạt động, từ bản `2.2.0` dùng model `v3.2` (ADR-013). Số liệu dưới đây là của **`8db44fe`** (model **`v3.1`**, SHA-256 `8723985d...407a`, trên nền C++20 `aab36a7`; `packages/react-native/`, `models/hiersepcnn-v2/model.pnr2`).
 - **Quyết định:** Đóng gói toàn bộ đường ống suy luận **zero-dependency C++20** trong Nitro Module `TinyAeroNer` (`@datacomvn/tiny-aero-ner`): `rawText → Tokenizer.cpp → Chunker (≤ 512) → Pnr2Engine.cpp (dynamic config, 4 heads gồm doc_type_head) → NativeParser.cpp (1-to-1 greedy Biaffine + CHỈ xác thực toán học lịch/CCCD/tuổi)` qua một hàm duy nhất `parse(rawText, flightDate?, today?)`. Loại bỏ hoàn toàn regex cue-word, `tryParseGds`, và hack `sameLine` ở runtime native. Phạm vi gói npm chỉ nhắm **React Native** (web dùng trực tiếp file trong `models/`).
 - **Bằng chứng định lượng (`8db44fe` — `v3.1`):**
   - **7-benchmark zero-heuristic (`v3.1` vs `v2`, `1,040` tin):** tăng `PEM` 6/7 bộ (`multi_msg_paste`: **`78.7%`, `Count 100.0%`, `Ph = 0`, `Miss = 0`**; `sealed_v2`: **`70.9%`**; `sealed_v1`: **`58.2%`**; `neon_vn_shorthand`: **`79.3%`, `FAR 1.97%`**), giảm `FAR` 7/7 bộ, giảm `Ph` **`252 → 138` (`-45%`)**, giảm `Miss` **`15 → 13`**.
@@ -113,7 +113,7 @@
 - **Giới hạn:** ảnh lóa che mất chữ vẫn không đọc được. Mặt trước CCCD có QR nhòe hoặc ảnh 900 px không cải thiện: iOS đúng 5/20 mỗi nhóm và hầu hết phải xem lại, Android 0/20. Chưa đo trên điện thoại và giấy tờ thật; cổng kiểm tra giấy tờ thật ở ADR-008 vẫn giữ nguyên.
 
 ### ADR-012: Đọc ngày sinh viết liền (`18031999`, `180399`) mà không train lại
-- **Trạng thái:** Đã áp dụng ngày 2026-12-28, thuộc bản `2.1.1`.
+- **Trạng thái:** Đã áp dụng ngày 2026-12-28, thuộc bản `2.1.1`. Từ ADR-013 chỉ còn dùng cho model cũ và làm bước đọc lại.
 - **Bối cảnh:** Dữ liệu huấn luyện chỉ có ngày viết có dấu ngăn cách, nên model coi dãy 8 hoặc 6 số là số giấy tờ và khách bị thiếu ngày sinh.
 - **Quyết định:**
   - **Text NER (C++):** chuỗi viết liền là ngày `DDMMYYYY`, `DDMMYY` hoặc `DDMM2k*` (`18032k`, `18032k1`) hợp lệ trong khoảng tuổi cho phép được tách thành `18/03/1999` ở mức token rồi chạy model lại. Model vẫn tự quyết định đó là ngày sinh, ngày khác hay không phải ngày. Không dùng từ khóa ngôn ngữ, `span` vẫn trỏ về chuỗi gốc.
@@ -135,6 +135,43 @@
 - **An toàn:** mọi ngày sinh bị tự nhận sai (`3` khách) cũng sai y hệt khi viết `18/03/1999`. Trên `1,276` tin gốc chỉ `1` tin đổi kết quả, nhận thêm đúng một ngày sinh viết liền. Khi viết liền ngày bay, ngày cấp, ngày hết hạn (`213` tin), model v2 không thêm lỗi nào so với bản có dấu; model v1 thêm `1`.
 - **Đánh đổi:** `sinh 18031999` phải xem lại dù thường đúng. Tin có ngày viết liền chạy model hai lần.
 - **Hạn chế:** dữ liệu tổng hợp. Chưa đọc `18 03 1999` và `19990318`.
+
+### ADR-013: Train lại model (`v3.2`) để đọc ngày sinh không có dấu ngăn cách
+- **Trạng thái:** Đã áp dụng ngày 2026-12-28 thuộc bản `2.2.0`. Đề bài: [tài liệu 09](09-date-format-retrain-brief.md).
+- **Bối cảnh:** ADR-012 chưa đọc được `18 03 1999` (thiếu ngày sinh, không cảnh báo) và không phân biệt được `sinh 18031999` với `HC 18031999`.
+- **Quyết định:**
+  - **Model:** train tiếp từ `v3.1` với 32.000 mẫu tổng hợp, 3 epoch, `lr 5e-4`, 2 seed, chọn seed 2. Kiến trúc và kích thước giữ nguyên. File mang cờ `config.unseparatedDates`.
+  - **C++:** model có cờ được đọc nguyên văn. Chỉ khi model bỏ sót một số viết liền có dạng ngày sinh, không nằm sau từ chưa gán nhãn, thì chạy lại lần hai theo cách của ADR-012. Model không có cờ (`v1`, `v3.1`) chạy hệt như `2.1.1`.
+  - Ngày viết liền sát một nhóm số khác (`0903 120585`) chỉ được gợi ý. Dãy hơn 8 chữ số cách nhau bằng dấu trắng không phải là ngày.
+  - **Luật TS, Excel:** đọc thêm `18 03 1999`, `18 03 99`, `18 03 2k1`. Bộ dò TS chỉ nhận khi có nhãn ngày sinh.
+- **Bằng chứng, 7 bộ đo (`1,040` tin, file INT8 chạy bằng C++):**
+
+| | `2.1.1` + `v3.1` | `v3.2` |
+|---|---:|---:|
+| `PEM` | `71.59%` | `74.56%` (`+2.97 pp`, CI 95% `1.75` đến `4.28`) |
+| `FAR` | `4.14%` (`381`) | `3.78%` (`353`) |
+| `Cov` | `86.73%` | `88.42%` |
+| Khách ảo | `142` | `123` |
+
+- **Theo cách viết ngày sinh (`1,063` tin, đếm theo khách: tự nhận đúng / xem lại, đúng / thiếu):**
+
+| Cách viết | `2.1.1` + `v3.1` | `v3.2` |
+|---|---:|---:|
+| `18/03/1999` | `1,735 / 102 / 45` | `1,764 / 105 / 37` |
+| `18031999` | `1,344 / 491 / 47` | `1,764 / 108 / 30` |
+| `180399` | `1,124 / 696 / 55` | `1,459 / 404 / 35` |
+| `18 03 1999` | `67 / 68 / 1,759` | `1,738 / 118 / 44` |
+| `18 03 99` | `61 / 76 / 1,755` | `1,441 / 401 / 52` |
+| `18032k1` (`260` tin) | `546 / 84 / 6` | `622 / 16 / 1` |
+
+  Số ngày sinh tự nhận sai là `6` đến `10` khách mỗi cách viết, ngang với `18/03/1999` (`11` ở `v3.1`, `9` ở `v3.2`).
+- **Bài học:** seed tốt nhất của vòng train thứ hai có điểm 7 bộ cao hơn bản được chọn (`PEM 75.09%`, `FAR 3.27%`) nhưng chỉ đọc được `40%` tin ngắn dạng `TÊN 180399`, đúng ca người dùng báo lỗi. Các bộ đo chung hầu như không có loại tin này. Sau vòng ba và bước đọc lại, tỉ lệ là `93%` (`2.1.1`: `91%`).
+- **Kiểm tra:** C++ INT8 và PyTorch cho nhãn giống nhau ở `599/600` tin. Model cũ chạy trên code mới không đổi kết quả nào trên `1,276` tin. Bản `2.1.1` cũng nạp được model mới.
+- **Hạn chế:**
+  - Dữ liệu tổng hợp. Lỗi trên các bộ đo đã được dùng để tìm loại tình huống còn thiếu trong dữ liệu train (không chép câu), nên mức tăng thật có thể thấp hơn.
+  - `FAR` của `sealed_v2` tăng nhẹ, `2.55% → 2.91%` (`51 → 59` trường).
+  - Vẫn sai như `2.1.1`: `NGUYEN VAN DUONG booking 180399` và `gia 10102k` dính chữ sau vào tên rồi tự nhận ngày sinh.
+  - `180399 TÊN` và `18 03 99 TÊN` còn sót `15%` và `25%`. Chưa đọc `19990318`. Chưa đo trên điện thoại.
 
 ---
 
@@ -167,7 +204,7 @@ flowchart LR
 ### Lộ trình phát hành & Chiến lược đóng gói (`1` package duy nhất)
 - **`v1` (`1.0.x`, npm hiện có `1.0.0`):** **Text NER** (chat, paste nhiều tin, bảng text, GDS/PNR).
 - **`v1-extend`** *(model `.pnr2` hoán đổi trên `1.x`)*: Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn**.
-- **`v2` (`2.x`, bản hiện tại `2.1.1` — xem [ADR-008](08-v2-lean-ocr-excel-spec.md)):** **1 package duy nhất `@datacomvn/tiny-aero-ner`** (`packages/react-native/` + `example/` bên trong) gồm **Text NER C++20 + import Excel `.xlsx` (`fflate`, không tách `/excel`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` iOS / Android ML Kit unbundled `~0.46 MB`, upscale QR 3× cho ảnh nhỏ, nắn phẳng giấy tờ và model dòng MRZ `~0.6 MB`, xem ADR-011) + parser QR/MRZ & fallback chữ in thuần TS (`ocr-text` luôn `review`, bổ sung `issueDate`, `issuePlace`, `placeOfOrigin` với provenance từng trường; hỗ trợ CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế).
+- **`v2` (`2.x`, bản hiện tại `2.2.0` — xem [ADR-008](08-v2-lean-ocr-excel-spec.md)):** **1 package duy nhất `@datacomvn/tiny-aero-ner`** (`packages/react-native/` + `example/` bên trong) gồm **Text NER C++20 + import Excel `.xlsx` (`fflate`, không tách `/excel`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` iOS / Android ML Kit unbundled `~0.46 MB`, upscale QR 3× cho ảnh nhỏ, nắn phẳng giấy tờ và model dòng MRZ `~0.6 MB`, xem ADR-011) + parser QR/MRZ & fallback chữ in thuần TS (`ocr-text` luôn `review`, bổ sung `issueDate`, `issuePlace`, `placeOfOrigin` với provenance từng trường; hỗ trợ CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế).
 - **`v2-extend`** *(model `.pnr2` hoán đổi trên `2.x`)*: Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn** cho luồng `v2`.
 - **Chiến lược phân phối & định hướng phát triển (chốt cuối cùng):**
   - Hợp nhất toàn bộ vào **1 package npm duy nhất `@datacomvn/tiny-aero-ner`** (không tách riêng gói OCR, không tách `/excel`).

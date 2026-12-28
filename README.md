@@ -2,16 +2,17 @@
 
 Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100% offline, chi phí API bằng 0, bảo vệ PII ngay trên thiết bị**.
 
-- **Phiên bản & nhánh hiện hành:** **`main`** (model hiện hành **Track A `v3.1`** tại **`8db44fe`**, nền tảng C++20 `aab36a7`) gồm **1 package duy nhất `@datacomvn/tiny-aero-ner`** trong `packages/react-native/` *(đã gộp lại OCR unbundled & đưa `example/` về lại `packages/react-native/example/` sau review kép Opus 5.6 + Gemini 4 Neon)*:
+- **Phiên bản & nhánh hiện hành:** **`main`** (model hiện hành **Track A `v3.2`**, nền tảng C++20 `aab36a7`) gồm **1 package duy nhất `@datacomvn/tiny-aero-ner`** trong `packages/react-native/` *(đã gộp lại OCR unbundled & đưa `example/` về lại `packages/react-native/example/` sau review kép Opus 5.6 + Gemini 4 Neon)*:
   1. **`packages/react-native/` (`@datacomvn/tiny-aero-ner`)** — **1 thư viện duy nhất** gồm:
      - **Text NER end-to-end (Nitro C++20):** `parse(rawText, flightDate?, today?)`, `parseAsync()`, `loadModel()` (**0 JS heuristic / 0 regex cue-word / 0 `tryParseGds`**).
      - **Import Excel `.xlsx` thuần TS (`fflate`) tích hợp trực tiếp:** `readPassengersFromXlsx` (**không tách `/excel`**, không dùng `xlsx@0.18.5`).
      - **OCR & QR native siêu nhẹ:** `scanDocument()`, `scanDocuments()`, `openDocumentScanner()` (màn quét của Google, chỉ Android) (Apple Vision `~0 KB` iOS / Android ML Kit **unbundled Play Services `~0.46 MB`**, không đính kèm model ML Kit) + nắn phẳng giấy tờ và đọc lại dòng MRZ bằng model FastMRZ INT8 `~0.6 MB` (C++ của thư viện, không ONNX Runtime) + parser QR/MRZ thuần TS (`parseIdDocument`, `dedupeIdDocumentResults`, cũng có ở subpath `/id-doc`).
   2. **`packages/react-native/example/` (`@datacomvn/tiny-aero-ner-example`)** — Yarn workspace bare React Native `0.89.1`, demo trọn bộ 4 tab (`Text NER`, `Excel`, `OCR / ID`, `Số liệu`).
   3. **`models/`** — Artifact nhị phân `PNR2` INT8 dùng chung (web hoặc nền tảng khác lấy trực tiếp file trong `models/`):
-     - **`models/hiersepcnn-v2/model.pnr2`** (`529,188 B` ≈ `516.8 KB` INT8, **472,946** params, 4 heads gồm `doc_type_head`, **Track A `v3.1`**, SHA-256 `8723985d...407a`).
+     - **`models/hiersepcnn-v2/model.pnr2`** (`529,212 B` ≈ `516.8 KB` INT8, **472,946** params, 4 heads gồm `doc_type_head`, **Track A `v3.2`**, SHA-256 `b4213b66...9fb2`).
      - **`models/hiersepcnn-v1/model.pnr2`** (`135,924 B` ≈ `132.7 KB` INT8, **107,423** params, 3 heads, giữ cho tương thích ngược & `PureTS`).
   4. **`src/` + `neural/` + `training/` + `scripts/` + `data/`** — Nghiên cứu, `Rule v0.5` (`src/hybrid.ts`, mặc định an toàn `0 KB` model), `Dual-Track Guard` (`src/neural/disagreement.ts`), và pipeline huấn luyện/đánh giá/kiểm thử.
+- **Mới trong bản `2.2.0`:** model **`v3.2`** được train thêm để đọc ngày sinh không có dấu ngăn cách, gồm cả `18 03 1999` ([ADR-013](docs/research/05-decision-log-and-escalation-criteria.md)). App cần build lại native và thay file `model.pnr2` mới.
 - **Mới trong bản `2.1.1`:** đọc ngày sinh viết liền (`18031999`, `180399`, `18032k1`), không đổi model ([ADR-012](docs/research/05-decision-log-and-escalation-criteria.md)).
 - **Mới trong bản `2.1.0`** (chi tiết và lưu ý nâng cấp ở [CHANGELOG](packages/react-native/CHANGELOG.md)): Text NER nhanh hơn khoảng `3.2x`, thêm luật `review` ([ADR-009](docs/research/05-decision-log-and-escalation-criteria.md)), tự điền giới tính theo CCCD (ADR-010), nắn phẳng giấy tờ và model dòng MRZ (ADR-011), sửa lỗi quét ảnh trên bản Android bật R8.
 - **Tình trạng kiểm chứng (2026-12-28):**
@@ -50,6 +51,8 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 |---|---:|---:|---:|
 | `2.0.0` | `67.76%` | `6.24%` | `87.97%` |
 | `2.1.0` (ADR-009 + ADR-010) | `71.53%` | `4.14%` | `86.72%` |
+| `2.1.1` | `71.59%` | `4.14%` | `86.73%` |
+| `2.2.0`, model `v3.2` (ADR-013) | `74.56%` | `3.78%` | `88.42%` |
 
 *Độ trễ `p50` của `2.1.0` (Apple M2, `-O3`): `test_neon` `0.80 ms`, `sealed_v1` `0.29 ms`, `sealed_v2` `0.37 ms`, `multi_msg_paste` `1.88 ms`. Cách đo và giới hạn: [ADR-009, ADR-010](docs/research/05-decision-log-and-escalation-criteria.md).*
 
@@ -61,7 +64,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 |---|---|
 | **`v1` (`1.0.x`)** *(npm hiện có `1.0.0`)* | **Text NER** nhập nhanh hành khách (Zalo/Messenger, paste nhiều tin, bảng text, GDS/PNR). |
 | **`v1-extend`** *(model `.pnr2` hoán đổi trên `1.x`)* | Bổ sung tách **thông tin liên lạc** (tên, SĐT, email) và **thông tin xuất hóa đơn** (tên công ty, MST, địa chỉ, email hóa đơn) qua cùng `loadModel()` + `parse()`. |
-| **`v2` (`2.x`, bản hiện tại `2.1.1`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
+| **`v2` (`2.x`, bản hiện tại `2.2.0`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
 | **`v2-extend`** *(model `.pnr2` hoán đổi trên `2.x`)* | Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn** cho luồng `v2`. |
 
 > **Chiến lược phân phối & định hướng phát triển (chốt cuối cùng):**
@@ -88,6 +91,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 - [06. Track B — Nghiên cứu AI-First (`HierSepCNN_CRF` v1 INT8, Iter 1–5)](docs/research/06-track-b-neural-hiersepcnn-crf.md)
 - [07. Track A v2 — End-to-End Nitro C++20 (`parse()`, 4-head `516.8 KB` INT8)](docs/research/07-track-a-end-to-end-nitro-v2.md)
 - [08. ADR-008 — v2 Lean: OCR Companion & Excel tích hợp](docs/research/08-v2-lean-ocr-excel-spec.md)
+- [09. Đề bài train lại model đọc ngày sinh không có dấu ngăn cách](docs/research/09-date-format-retrain-brief.md)
 
 ### 3. Hướng dẫn Lập trình viên — Developer Guide Track ([docs/dev-guide/README.md](docs/dev-guide/README.md))
 - [01. Tổng quan dễ hiểu (Tiếng Việt đời thường)](docs/dev-guide/01-overview-plain-vietnamese.md)

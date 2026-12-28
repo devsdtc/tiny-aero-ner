@@ -121,7 +121,7 @@ Ngày bay mặc định trong example: `flightDate = '2026-06-15'`, `today = '20
 | 12 | `special_names` | Dân tộc & Nam/Nữ | `Đặc biệt` | 8 khách gồm tên dân tộc (`A Sủ`, `H'Hen Niê`...), `Nam`/`Nữ`, tên Ả Rập/Mã Lai |
 | 13 | `multi_msg_zalo` | Paste nhiều tin Zalo | `Đa tin` | 5 tin Zalo liên tiếp của `Chị Trang` có timestamp, `ck`/`vk`, `HC: P8821049`, `bé trai`, SĐT |
 | 14 | `multi_msg_mixed` | Gộp chat + bảng + GDS | `Đa định dạng` | Trộn chat + form dọc `Đoàn Thị Hân` (`Ngày cấp`) + bảng TSV tách `Họ`/`Tên` + `SSR DOCS` + MST hóa đơn |
-| 15 | `compact_dob` | Ngày sinh viết liền | `Viết liền` | Ngày sinh `18031999`, `200792`, `18032k1` và năm từ 2000 (`150520`) → `TWO_DIGIT_YEAR` |
+| 15 | `compact_dob` | Ngày sinh không dấu ngăn cách | `Không dấu` | Ngày sinh `18031999`, `200792`, `18032k1`, `18 03 1999` và năm từ 2000 (`150520`) → `TWO_DIGIT_YEAR` |
 | 16 | `legacy_example` | Chuẩn Legacy cũ | `Legacy` | Mẫu đơn chuẩn cũ: `Nguyễn Văn A Mr 01/01/1990 P321123321111` |
 
 ---

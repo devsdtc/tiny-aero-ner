@@ -102,7 +102,7 @@ function runNeuralLazy(text: string): {
       if (!parsed.error) {
         return {
           res: parsed,
-          rawBytes: lazyV2Mod?.MODEL_V2_RAW_BYTES ?? 529188,
+          rawBytes: lazyV2Mod?.MODEL_V2_RAW_BYTES ?? 529212,
           backend: 'Nitro C++',
           nativeMs: parsed.nativeMs,
         };

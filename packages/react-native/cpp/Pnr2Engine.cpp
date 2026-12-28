@@ -1232,6 +1232,9 @@ bool Pnr2Engine::loadModel(const uint8_t* data, size_t size) {
     if (const JsonValue* h4V = cfgV->find("hasDocTypeHead"); h4V && h4V->type == JsonValue::Type::Bool) {
       cfg.hasDocTypeHead = h4V->boolVal;
     }
+    if (const JsonValue* udV = cfgV->find("unseparatedDates"); udV && udV->type == JsonValue::Type::Bool) {
+      cfg.unseparatedDates = udV->boolVal;
+    }
   }
   if (cfg.dim > 512 || cfg.blockHidden > 1024 || cfg.numBlocks == 0 || cfg.numBlocks > 16 ||
       cfg.charHidden > 128 || cfg.tokCharOut > 512 || cfg.linkDim > 256) {

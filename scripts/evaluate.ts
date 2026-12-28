@@ -16,6 +16,7 @@
  *      SurGiv   = surname/givenName exact accuracy (when gold provides them)
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { processString as legacyProcessString } from '../baseline/legacy-runner.ts';
@@ -135,7 +136,7 @@ function isNameGroundedInSource(fullName: string, foldedSource: string): boolean
 
 function scoreMessage(
   rec: DatasetRecord,
-  engine: 'legacy' | 'hybrid' | 'hybrid+crf' | 'neural' | 'hybrid+guard' | 'hybrid+gname',
+  engine: 'legacy' | 'hybrid' | 'hybrid+crf' | 'neural' | 'hybrid+guard' | 'hybrid+gname' | readonly PredItem[],
 ): MsgScore {
   const goldPax = rec.passengers;
   const count: MsgScore = {
@@ -158,8 +159,10 @@ function scoreMessage(
     surGivExact: 0,
   };
 
-  let preds: PredItem[] = [];
-  if (engine === 'legacy') {
+  let preds: readonly PredItem[] = [];
+  if (typeof engine !== 'string') {
+    preds = engine;
+  } else if (engine === 'legacy') {
     const folded = rec.text
       .trim()
       .toLocaleLowerCase()
@@ -394,6 +397,54 @@ function pairedBootstrap(
   };
 }
 
+/** Parses every record with the C++ library (`scripts/native-cli.cpp`), the code the app runs. */
+function runNative(cli: string, model: string, records: readonly DatasetRecord[]): PredItem[][] {
+  const esc = (t: string) =>
+    t.replace(/[\\\n\t\r]/g, c => ({ '\\': '\\\\', '\n': '\\n', '\t': '\\t', '\r': '\\r' })[c]!);
+  const input = records
+    .map(r => `${r.flightDate ?? '2026-06-15'}\t${r.today ?? '2026-01-10'}\t${esc(r.text)}\n`)
+    .join('');
+  const out = execFileSync(cli, [model], { input, encoding: 'utf8', maxBuffer: 1 << 28 }).trim().split('\n');
+  if (out.length !== records.length) throw new Error(`native-cli: ${out.length} results for ${records.length} records`);
+  return out.map(l => (JSON.parse(l).passengers as PassengerResult[]).map(p => ({ data: p.data, raw: p })));
+}
+
+/** The 7 sets (1,040 messages) behind the C++ numbers in the ADRs. */
+const NATIVE_SETS = [
+  'sealed',
+  'sealed_v2',
+  'test_neon',
+  'multi_msg_paste',
+  'data/distill/opus_hard_cases.jsonl',
+  'data/distill/neon_hard_cases.jsonl',
+  'data/distill/neon_vn_shorthand_cases.jsonl',
+];
+
+/** `--native <cli> --model <a.pnr2> [--model <b.pnr2>]`: later models are compared with the first. */
+function mainNative(cli: string, models: readonly string[]): void {
+  const sets = NATIVE_SETS.map(loadSet);
+  const all = sets.flat();
+  const perModel = models.map(m => {
+    const preds = runNative(cli, m, all);
+    return all.map((r, i) => scoreMessage(r, preds[i]));
+  });
+  models.forEach((m, mi) => {
+    console.log(`\n${m}`);
+    let at = 0;
+    sets.forEach((s, si) => {
+      fmt(aggregate(perModel[mi].slice(at, at + s.length)), NATIVE_SETS[si].replace(/^.*\/|\.jsonl$/g, '').slice(0, 12));
+      at += s.length;
+    });
+    fmt(aggregate(perModel[mi]), 'ALL');
+    if (mi > 0) {
+      const b = pairedBootstrap(perModel[0], perModel[mi]);
+      console.log(
+        `vs first     | PEM ${b.pemDiff.toFixed(2)} pp [${b.pemLo.toFixed(2)}, ${b.pemHi.toFixed(2)}] | Cov ${b.covDiff.toFixed(2)} pp [${b.covLo.toFixed(2)}, ${b.covHi.toFixed(2)}] | FAR ${b.farDiff.toFixed(2)} pp`,
+      );
+    }
+  });
+}
+
 function loadSet(name: string): DatasetRecord[] {
   const pathMap: Record<string, string> = {
     dev: join(process.cwd(), 'data', 'dev.jsonl'),
@@ -436,13 +487,22 @@ function main(): void {
   let useGuard = false;
   let compare = false;
   let slices = false;
+  let nativeCli = '';
+  const models: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--set' && args[i + 1]) setName = args[++i];
+    if (args[i] === '--native' && args[i + 1]) nativeCli = args[++i];
+    if (args[i] === '--model' && args[i + 1]) models.push(args[++i]);
     if (args[i] === '--crf') useCrf = true;
     if (args[i] === '--neural') useNeural = true;
     if (args[i] === '--guard') useGuard = true;
     if (args[i] === '--compare') compare = true;
     if (args[i] === '--slices') slices = true;
+  }
+
+  if (nativeCli) {
+    mainNative(nativeCli, models.length ? models : ['models/hiersepcnn-v2/model.pnr2']);
+    return;
   }
 
   const records = loadSet(setName);

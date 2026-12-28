@@ -6,8 +6,8 @@
   ],
   "format": "PNR2",
   "quantization": "per-channel-symmetric-int8",
-  "rawBytes": 529188,
-  "sha256": "8723985d47aa2f0b51a4553b17bbc99360d265dfcc272b2da9ca51f4e18c407a",
+  "rawBytes": 529212,
+  "sha256": "b4213b666025325940327fc07a7a76ad7ba23ca017245f785596b5c670c29fb2",
   "config": {
     "dim": 128,
     "blockHidden": 192,
@@ -25,9 +25,10 @@
     "linkDim": 48,
     "charHidden": 32,
     "tokCharOut": 64,
-    "hasDocTypeHead": true
+    "hasDocTypeHead": true,
+    "unseparatedDates": true
   },
   "zeroHeuristicsNativeParser": true,
-  "version": "v3.1",
-  "checkpoint": "artifacts/neural/sepcnn_trackA_v3_1_seed1.pt"
+  "version": "v3.2",
+  "checkpoint": "artifacts/neural/sepcnn_v3_2c_seed2.pt"
 }

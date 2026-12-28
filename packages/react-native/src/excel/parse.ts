@@ -42,9 +42,10 @@ function parseExcelDateCell(
   if (cell.isDateSerial) {
     return cell.dateIso ?? null;
   }
-  // `2k*` years: `18/03/2k1`, `18032k1` -> 2001
+  // Spaces only: `18 03 1999` -> `18/03/1999`. `2k*` years: `18/03/2k1`, `18032k1` -> 2001
   const raw = cell.raw
     .trim()
+    .replace(/^(\d{1,4}) +(\d{1,2}) +(\d{2,4}|2k\d{0,2})$/i, '$1/$2/$3')
     .replace(
       /^(\d{1,2}[-/.]\d{1,2}[-/.]|\d{4})2k(\d{0,2})$/i,
       (_, dayMonth: string, yy: string) => `${dayMonth}${2000 + Number(yy)}`

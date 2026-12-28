@@ -378,8 +378,19 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
     }
   }
 
-  // Numeric separated: YYYY-MM-DD / DD/MM/YYYY / DD-MM-YY / DD.MM.YYYY / DD/MM/2k5
+  // Numeric separated: YYYY-MM-DD / DD/MM/YYYY / DD-MM-YY / DD.MM.YYYY / DD/MM/2k5, or spaces only (`18 03 1999`)
   {
+    if (work.find_first_of("/-.") == std::string::npos) {
+      // More than 8 digits is a number typed in groups (`0903 120585`), not a date
+      if (work.find_first_not_of("0123456789 ") == std::string::npos &&
+          std::count_if(work.begin(), work.end(), [](unsigned char c) { return std::isdigit(c); }) > 8) {
+        res.notDob = true;
+        return res;
+      }
+      for (char& c : work) {
+        if (c == ' ') c = '/';
+      }
+    }
     std::vector<std::string> parts;
     std::string cur;
     bool wsAfterChar = false;
@@ -440,9 +451,9 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
 // ============================================================================
 // Compact dates (`18031999`, `180399`, `18032k1`)
 // ============================================================================
-// The models only learned dates written with separators and read a bare digit run as a document number.
-// Such a token is shown to the model as `18/03/1999`, so the model still decides from the context whether it
-// is a DOB, another date or neither. Shape and calendar checks only, no cue words.
+// Models without the `unseparatedDates` flag only learned dates written with separators and read a bare digit
+// run as a document number. For them such a token is shown as `18/03/1999`, so the model still decides from the
+// context whether it is a DOB, another date or neither. Shape and calendar checks only, no cue words.
 
 constexpr size_t COMPACT_DATE_EXTRA_TOKENS = 4; // one token becomes `DD / MM / YYYY`
 
@@ -730,7 +741,30 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
     okOut = false;
     return res;
   }
+  // True when the nearest token before `tStart`, punctuation aside, is a word the model gave no label.
+  auto followsUnlabelledWord = [&](int32_t tStart) {
+    for (int32_t i = tStart - 1; i >= 0; --i) {
+      const auto kind = doc.tokens[static_cast<size_t>(i)].kind;
+      if (kind == Pnr2Engine::TokenKind::Punct) continue;
+      if (kind != Pnr2Engine::TokenKind::Word && kind != Pnr2Engine::TokenKind::Alnum) return false;
+      return std::none_of(pred.spans.begin(), pred.spans.end(),
+                          [&](const auto& s) { return i >= s.tStart && i < s.tEnd; });
+    }
+    return false;
+  };
+
+  const bool readsCompactDates = engine.config().unseparatedDates;
   auto compact = findCompactDates(doc.tokens, todayIso);
+  // A model that knows compact dates is asked again only about the ones it left out, and not after a word it
+  // gave no label (`mã đặt chỗ 180399`).
+  if (readsCompactDates) {
+    std::erase_if(compact, [&](size_t i) {
+      const auto t = static_cast<int32_t>(i);
+      return followsUnlabelledWord(t) || std::any_of(pred.spans.begin(), pred.spans.end(), [&](const auto& sp) {
+        return (sp.labelId == 3 || sp.labelId == 5) && t >= sp.tStart && t < sp.tEnd;
+      });
+    });
+  }
   // A number the model already reads as a passport stays one, if it has the form of a passport number.
   size_t docIdx = 0;
   for (const auto& sp : pred.spans) {
@@ -752,19 +786,6 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
     }
   }
   okOut = true;
-
-  // A compact date right after a word the model gave no label (`sinh 18031999`, but also `HC 18031999`) is
-  // not accepted alone: once separated, the model reads a date in both cases.
-  auto followsUnlabelledWord = [&](const Pnr2Engine::NeuralSpan& sp) {
-    for (int32_t i = sp.tStart - 1; i >= 0; --i) {
-      const auto kind = doc.tokens[static_cast<size_t>(i)].kind;
-      if (kind == Pnr2Engine::TokenKind::Punct) continue;
-      if (kind != Pnr2Engine::TokenKind::Word && kind != Pnr2Engine::TokenKind::Alnum) return false;
-      return std::none_of(pred.spans.begin(), pred.spans.end(),
-                          [&](const auto& s) { return i >= s.tStart && i < s.tEnd; });
-    }
-    return false;
-  };
 
   auto rawSpanOf = [&](int32_t tStart, int32_t tEnd) -> std::pair<int32_t, int32_t> {
     return {doc.tokens[static_cast<size_t>(tStart)].start,
@@ -856,7 +877,18 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
     const std::string txt = textOf(rs);
     if (lk.attrKind == 1) {
       ParsedDate pd = parseDateSpan(txt, todayIso);
-      if (isCompactDateShape(txt) && followsUnlabelledWord(lk.attrSpan)) addUnique(pd.reasons, "LOW_CONFIDENCE");
+      if (isCompactDateShape(txt)) {
+        // Suggested, never accepted alone:
+        // - `0903 120585`, which may be a phone number typed in two groups
+        // - for a model that only knows separated dates, a number after an unlabelled word (`sinh 18031999`, but
+        //   also `HC 18031999`): once separated, it reads a date in both cases
+        const size_t t = static_cast<size_t>(lk.attrSpan.tStart);
+        const bool partOfNumber = doc.tokens[t].clean == txt &&
+                                  (continuesNumber(doc.tokens, t, -1) || continuesNumber(doc.tokens, t, 1));
+        if (partOfNumber || (!readsCompactDates && followsUnlabelledWord(lk.attrSpan.tStart))) {
+          addUnique(pd.reasons, "LOW_CONFIDENCE");
+        }
+      }
       if (!pd.iso.empty()) {
         validDobs.push_back({lk.attrSpan, rs, std::move(pd), filterProbs(lk.probs)});
       } else if (pd.notDob) {

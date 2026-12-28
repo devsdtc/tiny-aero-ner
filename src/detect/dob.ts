@@ -405,22 +405,28 @@ export function detectDates(
       }
     }
 
-    // 3. Space-separated "15 03 1995" ONLY when preceded by explicit DOB cue
+    // 3. Space-separated "15 03 1995" / "15 03 95" / "15 03 2k1" ONLY when preceded by explicit DOB cue
     if (
       t0.kind === 'digits' &&
       t0.clean.length <= 2 &&
       i + 2 < tokens.length &&
       tokens[i + 1].kind === 'digits' &&
       tokens[i + 1].clean.length <= 2 &&
-      tokens[i + 2].kind === 'digits' &&
-      tokens[i + 2].clean.length === 4
+      (tokens[i + 2].kind === 'digits' || tokens[i + 2].kind === 'alnum')
     ) {
+      const c = tokens[i + 2].clean;
+      const twoKY = parseTwoKYear(c, refYear);
       const cue = normalizeCueWindow(tokens, i);
-      if (cue.isDobCue) {
+      if (cue.isDobCue && (twoKY !== null || /^(\d{4}|\d{2})$/.test(c))) {
         const d = Number(t0.clean);
         const m = Number(tokens[i + 1].clean);
-        const y = Number(tokens[i + 2].clean);
-        results.push(classifyDateCandidate(tokens, raw, i, i + 3, y, m, d, [], todayIso));
+        const reasons: ReasonCode[] = [];
+        let y = twoKY ?? Number(c);
+        if (twoKY === null && c.length === 2) {
+          y = expandTwoDigitYear(y, refYear);
+          if (shouldReviewTwoDigitYear(y, refYear)) reasons.push('TWO_DIGIT_YEAR');
+        }
+        results.push(classifyDateCandidate(tokens, raw, i, i + 3, y, m, d, reasons, todayIso));
         i += 2;
         continue;
       }

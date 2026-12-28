@@ -1,6 +1,7 @@
 #include "../NativeParser.hpp"
 #include "../Pnr2Engine.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -183,7 +184,10 @@ int main(int argc, char** argv) {
     const std::string accepted = "\"birthday\":{\"status\":\"accepted\",\"value\":\"1999-03-18\"";
     for (const char* text : {"NGUYEN VAN DUONG 18031999", "NGUYEN VAN DUONG 180399", "NGUYEN VAN DUONG MR 18031999",
                              "NGUYEN VAN DUONG\n180399", "18031999 NGUYEN VAN DUONG",
-                             "NGUYEN VAN DUONG 180399 001099123456", "NGUYEN VAN DUONG 18031999 0912345678"}) {
+                             "NGUYEN VAN DUONG 180399 001099123456", "NGUYEN VAN DUONG 18031999 0912345678",
+                             "NGUYEN VAN DUONG sinh 18031999", "NGUYEN VAN DUONG 18 03 1999",
+                             "NGUYEN VAN DUONG 18 3 1999", "NGUYEN VAN DUONG 18 03 99",
+                             "Nguyễn Văn Dương 18 03 1999 nam 001099123456"}) {
       const std::string json = parse(text);
       CHECK(json.find(accepted) != std::string::npos, std::string("Expected 1999-03-18 for ") + text + ": " + json);
     }
@@ -197,27 +201,35 @@ int main(int argc, char** argv) {
     for (const auto& [text, iso] : std::vector<std::pair<std::string, std::string>>{
              {"NGUYEN VAN DUONG 18032k", "2000-03-18"},
              {"NGUYEN VAN DUONG MR 18032k1", "2001-03-18"},
-             {"18032K10 NGUYEN VAN DUONG", "2010-03-18"}}) {
+             {"18032K10 NGUYEN VAN DUONG", "2010-03-18"},
+             {"NGUYEN VAN DUONG 18 03 2k1", "2001-03-18"}}) {
       const std::string json = parse(text);
       CHECK(json.find("\"birthday\":{\"status\":\"accepted\",\"value\":\"" + iso + "\"") != std::string::npos,
             "Expected " + iso + " for " + text + ": " + json);
     }
 
-    // Two-digit years from 2000 on, and numbers after an unlabelled word, are only suggested
+    // Two-digit years from 2000 on are only suggested
     const std::string child = parse("LE GIA BAO MSTR 150520");
     CHECK(child.find("\"birthday\":{\"status\":\"review\",\"value\":\"2020-05-15\"") != std::string::npos &&
               child.find("TWO_DIGIT_YEAR") != std::string::npos,
           "Expected 2020-05-15 in review: " + child);
-    for (const char* text : {"NGUYEN VAN DUONG sinh 18031999", "NGUYEN VAN DUONG HC 18031999"}) {
+    // The same digits after a passport label are the passport number
+    const std::string passport = parse("NGUYEN VAN DUONG HC 18031999");
+    CHECK(passport.find("\"birthday\":{\"status\":\"missing\"") != std::string::npos &&
+              passport.find("\"value\":\"18031999\"") != std::string::npos,
+          "Expected a passport and no DOB: " + passport);
+
+    // An impossible date is reported like `31/02/1999`, without a value
+    for (const char* text : {"NGUYEN VAN DUONG 31021999", "NGUYEN VAN DUONG 31022k1", "NGUYEN VAN DUONG 31 02 1999"}) {
       const std::string json = parse(text);
-      CHECK(json.find("\"birthday\":{\"status\":\"review\",\"value\":\"1999-03-18\"") != std::string::npos,
-            std::string("Expected review for ") + text + ": " + json);
+      CHECK(json.find("\"birthday\":{\"status\":\"review\",\"reasons\":[\"INVALID_DOB\"]}") != std::string::npos,
+            std::string("Expected INVALID_DOB for ") + text + ": " + json);
     }
 
-    // Not a DOB: booking code, issue date, part of a phone number, impossible date, expiry-like year
+    // Not a DOB: booking code, issue date, part of a phone number, expiry-like year, price
     for (const char* text : {"NGUYEN VAN DUONG ma dat cho 180399", "NGUYEN VAN DUONG 001099123456 cap 18032021",
-                             "NGUYEN VAN DUONG 0903 120585", "NGUYEN VAN DUONG 31021999", "NGUYEN VAN DUONG 150330",
-                             "NGUYEN VAN DUONG 31022k1", "NGUYEN VAN DUONG 18032k30"}) {
+                             "NGUYEN VAN DUONG 0903 120585", "NGUYEN VAN DUONG 150330", "NGUYEN VAN DUONG 18032k30",
+                             "NGUYEN VAN DUONG, giá 10102k", "NGUYEN VAN DUONG 0912 18 03 99"}) {
       const std::string json = parse(text);
       CHECK(json.find("\"birthday\":{\"status\":\"missing\"") != std::string::npos,
             std::string("Expected no DOB for ") + text + ": " + json);
@@ -236,6 +248,26 @@ int main(int argc, char** argv) {
     CHECK(count == 80, "Expected 80 DOBs, got " + std::to_string(count));
   }
 
-  std::cout << "[PASS] native_parser_test (13/13 regression checks)\n";
+  // 14. A model without `unseparatedDates` still gets compact dates separated, with the 2.1.1 review rule
+  {
+    const std::string flag = "\"unseparatedDates\"";
+    auto oldWeights = weights;
+    const auto at = std::search(oldWeights.begin(), oldWeights.end(), flag.begin(), flag.end());
+    CHECK(at != oldWeights.end(), "The v2 model must carry the unseparatedDates flag");
+    *(at + 1) = 'x';
+    Pnr2Engine oldEngine;
+    CHECK(oldEngine.loadModel(oldWeights.data(), oldWeights.size()), "loadModel failed without the flag");
+    CHECK(engine.config().unseparatedDates && !oldEngine.config().unseparatedDates, "Wrong unseparatedDates flag");
+    const std::string plain =
+        NativeParser::parseToJson(oldEngine, "NGUYEN VAN DUONG 18031999", "2026-08-20", "2026-01-10");
+    CHECK(plain.find("\"birthday\":{\"status\":\"accepted\",\"value\":\"1999-03-18\"") != std::string::npos,
+          "Expected 1999-03-18 without the flag: " + plain);
+    const std::string cued =
+        NativeParser::parseToJson(oldEngine, "NGUYEN VAN DUONG sinh 18031999", "2026-08-20", "2026-01-10");
+    CHECK(cued.find("\"birthday\":{\"status\":\"review\",\"value\":\"1999-03-18\"") != std::string::npos,
+          "Expected review without the flag: " + cued);
+  }
+
+  std::cout << "[PASS] native_parser_test (14/14 regression checks)\n";
   return 0;
 }

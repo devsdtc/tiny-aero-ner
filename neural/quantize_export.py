@@ -106,6 +106,11 @@ def main() -> None:
     parser.add_argument("--ckpt", type=str, required=True)
     parser.add_argument("--out-bin", type=str, default="artifacts/neural/sepcnn_weights.bin")
     parser.add_argument("--skip-ts", action="store_true")
+    parser.add_argument(
+        "--unseparated-dates",
+        action="store_true",
+        help="Mark a model trained on `18031999` / `18 03 1999`, so the C++ parser shows it the text as typed",
+    )
     args = parser.parse_args()
 
     ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=True)
@@ -120,6 +125,8 @@ def main() -> None:
         "tokCharOut": 48,
         "hasDocTypeHead": False,
     }
+    if args.unseparated_dates:
+        cfg = {**cfg, "unseparatedDates": True}
     assert arch == "sepcnn", "Only sepcnn has a C++20/TS runtime exporter right now."
 
     model = HierPassengerNER(

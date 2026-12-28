@@ -109,6 +109,8 @@ public:
     size_t charHidden = CHAR_H;
     size_t tokCharOut = TOK_CHAR_OUT;
     bool hasDocTypeHead = false;
+    // The model was trained on dates typed without separators (`18031999`, `18 03 1999`)
+    bool unseparatedDates = false;
   };
 
   Pnr2Engine();

@@ -30,7 +30,7 @@ function createMockHybrid(overrides = {}) {
         version: '2.1.1',
         modelFormat: 'PNR2',
         modelLoaded: true,
-        rawBytes: 529188,
+        rawBytes: 529212,
         kernelStatus: 'ready',
       });
     },

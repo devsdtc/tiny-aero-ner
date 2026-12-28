@@ -1,6 +1,6 @@
 # 07. Track A v2 — End-to-End Nitro C++20 (`parse()`, 4-head `516.8 KB` INT8)
 
-> **Phạm vi:** Tài liệu hóa kiến trúc, quá trình huấn luyện, kiểm chứng parity/sanitizers, bảng benchmark zero-heuristic 6 tập, và vòng kiểm toán độc lập 3 lượt (`gemini-4-neon`) cho **Track A v2** tại commit **`aab36a7`** (nhánh `main`). Mục 6 ghi model `v3.1`, mục 7 ghi các thay đổi của bản `2.1.0`; số ở mục 3–6 là của thời điểm đó.
+> **Phạm vi:** Tài liệu hóa kiến trúc, quá trình huấn luyện, kiểm chứng parity/sanitizers, bảng benchmark zero-heuristic 6 tập, và vòng kiểm toán độc lập 3 lượt (`gemini-4-neon`) cho **Track A v2** tại commit **`aab36a7`** (nhánh `main`). Mục 6 ghi model `v3.1`, mục 7 ghi các thay đổi của bản `2.1.0`, mục 8 ghi model `v3.2` của bản `2.2.0`; số ở mục 3–6 là của thời điểm đó.
 
 > [!IMPORTANT]
 > **Cam kết trung thực về dữ liệu:** Toàn bộ số liệu bên dưới được đo trên dữ liệu **synthetic / AI-authored** (`0` tin nhắn đại lý thật đã consent). `test_neon` và `sealed_v2` đã được soi lỗi nên không còn truly held-out; `sealed_v1` có rò rỉ mẫu câu từ Iter 5 (`ma don #`, `tuoi ghe`, comment trích `sealed_057`); `multi_msg_paste` bám sát phân phối `generate-v2.ts` nên cần coi chênh lệch là cận trên.
@@ -90,7 +90,7 @@ Toàn bộ phần C++20 (`Tokenizer`, `Pnr2Engine`, `NativeParser`, `HybridTinyA
 
 ---
 
-## 6. Nâng cấp **`v3.1`** *(cập nhật hiện hành trên `models/hiersepcnn-v2/model.pnr2`)*
+## 6. Nâng cấp **`v3.1`** *(dùng đến bản `2.1.1`)*
 
 Sau khi phát hiện `v3` (`seed 13`) giảm `-56%` khách ảo nhưng làm rớt `38` CCCD/Passport đứng trần trên `sealed_v1`, hai phiên chẩn đoán độc lập (`claude-opus-5-6` & `gemini-4-neon`) đồng thuận **4 nguyên nhân gốc ở dữ liệu & chọn checkpoint** (0 vá `if-else`/regex ngoài model):
 
@@ -131,7 +131,29 @@ Sau khi phát hiện `v3` (`seed 13`) giảm `-56%` khách ảo nhưng làm rớ
 
 ---
 
-## 8. Bước tiếp theo khuyến nghị
+## 8. Model `v3.2` *(bản `2.2.0`, 2026-12-28)*
+
+Train thêm để đọc `18031999`, `180399`, `18032k1`, `18 03 1999`. Số đo và giới hạn: [ADR-013](05-decision-log-and-escalation-criteria.md). Chạy lại:
+
+```bash
+node scripts/generate-v2.ts --n-train 32000
+PY="uv run --python 3.12 --with torch --with numpy python"   # chạy bằng bash
+$PY neural/pnr2_to_ckpt.py --pnr2 <model v3.1>.pnr2 --out artifacts/neural/base_v3_1.pt   # git show c048d0a:models/hiersepcnn-v2/model.pnr2
+$PY neural/train.py --init artifacts/neural/base_v3_1.pt --doc-type-head --dim 128 --block-hidden 192 \
+  --dilations 1,2,4,8,1,2,4,8 --link-dim 48 --char-hidden 32 --tok-char-out 64 \
+  --epochs 3 --lr 5e-4 --save-last --device cpu --tag v3_2c --seed 2
+# Thiếu --skip-ts sẽ ghi đè trọng số và dữ liệu test của model v1
+$PY neural/quantize_export.py --ckpt artifacts/neural/sepcnn_v3_2c_seed2.pt --out-bin artifacts/neural/v3_2.pnr2 --skip-ts --unseparated-dates
+
+# Chấm bản C++ trên 7 bộ, so các model với nhau
+C=packages/react-native/cpp
+clang++ -std=c++20 -O2 -I$C scripts/native-cli.cpp $C/{NativeParser,Pnr2Engine,Tokenizer}.cpp -o /tmp/native-cli
+node scripts/evaluate.ts --native /tmp/native-cli --model models/hiersepcnn-v2/model.pnr2 --model artifacts/neural/v3_2.pnr2
+```
+
+---
+
+## 9. Bước tiếp theo khuyến nghị
 
 1. **Thu thập 200–500 tin nhắn đại lý thật đã consent & ẩn danh** làm tập `real_heldout` để đo chính xác độ khái quát hóa (đặc biệt tỷ lệ `Ph` và `FAR`).
 2. **Đo release build (`-O3` / Hermes release)** trên thiết bị Android tầm thấp thật.

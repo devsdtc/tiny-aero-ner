@@ -131,8 +131,10 @@ export function parseNeuralDateSpan(
     return finalize(ry.year, MONTH_MAP[mGds[2].toLowerCase()], Number(mGds[1]), ry.twoDigit);
   }
 
-  // Numeric separated (anchored): YYYY-MM-DD / DD/MM/YYYY / DD-MM-YY / DD.MM.YYYY / DD/MM/2k5
-  const mSep = work.match(/^(\d{1,4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4}|2[kK]\d{0,2})$/);
+  // Numeric separated (anchored): YYYY-MM-DD / DD/MM/YYYY / DD-MM-YY / DD.MM.YYYY / DD/MM/2k5, or spaces only (`18 03 1999`)
+  const mSep = (/[\/\-.]/.test(work) ? work : work.replace(/ /g, '/')).match(
+    /^(\d{1,4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4}|2[kK]\d{0,2})$/,
+  );
   if (mSep) {
     let a = Number(mSep[1]);
     let b = Number(mSep[2]);

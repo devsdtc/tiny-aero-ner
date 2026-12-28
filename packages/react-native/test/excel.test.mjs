@@ -190,6 +190,8 @@ test('reads DOB text written without separators', () => {
     ['Lê Văn Cường', '31021999', 'Nam', '001099654321'],
     ['Phạm Minh Khang', '18032k1', 'Nam', '001201123456'],
     ['Vũ Thị Lan', '18/03/2k', 'Nữ', '001300123456'],
+    ['Đỗ Văn Nam', '18 03 1999', 'Nam', '001099765432'],
+    ['Hồ Thị Mai', '18 3 2k1', 'Nữ', '001301123456'],
   ];
   const sheets = [{ name: 'S', rows }];
   const res = readPassengersFromXlsx(buildXlsx({ sheets }), OPTS);
@@ -199,6 +201,8 @@ test('reads DOB text written without separators', () => {
   assert.equal(res.passengers[2].birthday, undefined);
   assert.equal(res.passengers[3].birthday, '2001-03-18');
   assert.equal(res.passengers[4].birthday, '2000-03-18');
+  assert.equal(res.passengers[5].birthday, '1999-03-18');
+  assert.equal(res.passengers[6].birthday, '2001-03-18');
 });
 
 test('denylists "Người liên hệ" column even with distinct names per row', () => {

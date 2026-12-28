@@ -171,13 +171,14 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
   },
   {
     id: 'compact_dob',
-    label: 'Ngày sinh viết liền',
-    tag: 'Viết liền',
+    label: 'Ngày sinh không dấu ngăn cách',
+    tag: 'Không dấu',
     text: [
       '1. NGUYEN VAN DUONG MR 18031999',
       '2. TRAN THI BINH MS 200792 001192123456',
       '3. LE GIA BAO MSTR 150520',
       '4. PHAM MINH KHANG MR 18032k1',
+      '5. VU THI LAN MS 18 03 1999',
     ].join('\n'),
   },
   {

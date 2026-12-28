@@ -2,6 +2,29 @@
 
 All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
+## [Unreleased]
+
+## [2.2.0] - 2026-12-28
+
+New v2 Text NER model (`v3.2`), trained on dates of birth typed without separators. Function signatures do not change.
+
+### Upgrading from 2.1.1
+- **Rebuild the native app** (run `pod install` on iOS): C++ code changed.
+- **Ship the new `model.pnr2`** (`529,212` bytes, SHA-256 `b4213b66...9fb2`) to get the improvements. The previous `v1` and `v3.1` files still load and give the same results as in 2.1.1.
+
+### Added
+- **Text NER dates typed with spaces:** `18 03 1999`, `18 3 1999`, `18 03 99` and `18 03 2k1` are read as dates of birth. Before, the DOB was missing without any warning.
+- **Excel:** a DOB cell with the text `18 03 1999` is read as a date instead of `DOB_INVALID`.
+
+### Changed
+- **Text NER model `v3.2`:** same size and architecture as `v3.1`. On the 1,040 benchmark messages, fully correct passengers go from `71.59%` to `74.56%`, wrong accepted fields (`FAR`) from `4.14%` to `3.78%`, coverage from `86.73%` to `88.42%`, and phantom passengers from `142` to `123`. Synthetic data; not measured on real agent messages.
+- **`sinh 18031999` is now accepted** instead of `review`, and `HC 18031999` is read as the passport number instead of a suggested DOB.
+- **Impossible dates without separators** (`31021999`) now go to review with `INVALID_DOB`, like `31/02/1999`, instead of leaving the DOB missing.
+
+### Known limits
+- A word without accents right after the name can still be read as part of it: `NGUYEN VAN DUONG booking 180399` gives the name `NGUYEN VAN DUONG BOOKING` and accepts the number as a DOB, as in 2.1.1.
+- `0903 120585` (a phone number typed in two groups) may be suggested as a DOB in review. It is never accepted.
+
 ## [2.1.1] - 2026-12-28
 
 Reads dates of birth typed without separators. The bundled `.pnr2` models and function signatures do not change.
