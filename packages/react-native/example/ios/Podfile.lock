@@ -1,7 +1,7 @@
 PODS:
   - boost (1.84.0):
     - ReactNativeDependencies
-  - DatacomvnTinyAeroNer (2.1.1):
+  - DatacomvnTinyAeroNer (2.2.0):
     - hermes-engine
     - NitroModules
     - RCTRequired
@@ -2452,7 +2452,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   boost: 8502bfdc46e2804408af2e163049ece181009af4
-  DatacomvnTinyAeroNer: 3b273eda6b13f3c4757d77940bb6fef6f62242bb
+  DatacomvnTinyAeroNer: 6ae11f0648f7f831ef6ba9f190e3ed5c738394e5
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: e64a34cec007e2e5867ee26ec5297ed91d060dda
