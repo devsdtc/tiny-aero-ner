@@ -113,7 +113,7 @@
 - **Giới hạn:** ảnh lóa che mất chữ vẫn không đọc được. Mặt trước CCCD có QR nhòe hoặc ảnh 900 px không cải thiện: iOS đúng 5/20 mỗi nhóm và hầu hết phải xem lại, Android 0/20. Chưa đo trên điện thoại và giấy tờ thật; cổng kiểm tra giấy tờ thật ở ADR-008 vẫn giữ nguyên.
 
 ### ADR-012: Đọc ngày sinh viết liền (`18031999`, `180399`) mà không train lại
-- **Trạng thái:** Đã áp dụng ngày 2026-12-28, chưa phát hành.
+- **Trạng thái:** Đã áp dụng ngày 2026-12-28, thuộc bản `2.1.1`.
 - **Bối cảnh:** Dữ liệu huấn luyện chỉ có ngày viết có dấu ngăn cách, nên model coi dãy 8 hoặc 6 số là số giấy tờ và khách bị thiếu ngày sinh.
 - **Quyết định:**
   - **Text NER (C++):** chuỗi viết liền là ngày `DDMMYYYY`, `DDMMYY` hoặc `DDMM2k*` (`18032k`, `18032k1`) hợp lệ trong khoảng tuổi cho phép được tách thành `18/03/1999` ở mức token rồi chạy model lại. Model vẫn tự quyết định đó là ngày sinh, ngày khác hay không phải ngày. Không dùng từ khóa ngôn ngữ, `span` vẫn trỏ về chuỗi gốc.
@@ -167,7 +167,7 @@ flowchart LR
 ### Lộ trình phát hành & Chiến lược đóng gói (`1` package duy nhất)
 - **`v1` (`1.0.x`, npm hiện có `1.0.0`):** **Text NER** (chat, paste nhiều tin, bảng text, GDS/PNR).
 - **`v1-extend`** *(model `.pnr2` hoán đổi trên `1.x`)*: Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn**.
-- **`v2` (`2.x`, bản hiện tại `2.1.0` — xem [ADR-008](08-v2-lean-ocr-excel-spec.md)):** **1 package duy nhất `@datacomvn/tiny-aero-ner`** (`packages/react-native/` + `example/` bên trong) gồm **Text NER C++20 + import Excel `.xlsx` (`fflate`, không tách `/excel`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` iOS / Android ML Kit unbundled `~0.46 MB`, upscale QR 3× cho ảnh nhỏ, nắn phẳng giấy tờ và model dòng MRZ `~0.6 MB`, xem ADR-011) + parser QR/MRZ & fallback chữ in thuần TS (`ocr-text` luôn `review`, bổ sung `issueDate`, `issuePlace`, `placeOfOrigin` với provenance từng trường; hỗ trợ CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế).
+- **`v2` (`2.x`, bản hiện tại `2.1.1` — xem [ADR-008](08-v2-lean-ocr-excel-spec.md)):** **1 package duy nhất `@datacomvn/tiny-aero-ner`** (`packages/react-native/` + `example/` bên trong) gồm **Text NER C++20 + import Excel `.xlsx` (`fflate`, không tách `/excel`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` iOS / Android ML Kit unbundled `~0.46 MB`, upscale QR 3× cho ảnh nhỏ, nắn phẳng giấy tờ và model dòng MRZ `~0.6 MB`, xem ADR-011) + parser QR/MRZ & fallback chữ in thuần TS (`ocr-text` luôn `review`, bổ sung `issueDate`, `issuePlace`, `placeOfOrigin` với provenance từng trường; hỗ trợ CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế).
 - **`v2-extend`** *(model `.pnr2` hoán đổi trên `2.x`)*: Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn** cho luồng `v2`.
 - **Chiến lược phân phối & định hướng phát triển (chốt cuối cùng):**
   - Hợp nhất toàn bộ vào **1 package npm duy nhất `@datacomvn/tiny-aero-ner`** (không tách riêng gói OCR, không tách `/excel`).

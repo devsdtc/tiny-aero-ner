@@ -2,10 +2,15 @@
 
 All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
-## [Unreleased]
+## [2.1.1] - 2026-12-28
+
+Reads dates of birth typed without separators. The bundled `.pnr2` models and function signatures do not change.
+
+### Upgrading from 2.1.0
+- **Rebuild the native app** (run `pod install` on iOS): C++ code changed, so an OTA update alone is not enough.
 
 ### Fixed
-- **Text NER dates of birth without separators:** `NGUYEN VAN DUONG 18031999` and `180399` now give `1999-03-18`, and `18032k1` gives `2001-03-18`. The model read such numbers as documents, so the DOB was missing. They are now shown to the model as `18/03/1999`, and it still decides from the context whether the number is a DOB. The `.pnr2` models do not change, but the C++ code does, so the native app must be rebuilt.
+- **Text NER dates of birth without separators:** `NGUYEN VAN DUONG 18031999` and `180399` now give `1999-03-18`, and `18032k1` gives `2001-03-18`. The model read such numbers as documents, so the DOB was missing. They are now shown to the model as `18/03/1999`, and it still decides from the context whether the number is a DOB.
   - Two-digit years from 2000 on go to review (`TWO_DIGIT_YEAR`), as for `DD/MM/YY`.
   - A number right after another word (`sinh 18031999`, `HC 18031999`) goes to review (`LOW_CONFIDENCE`), because it may be a document number.
 - **Excel:** a DOB cell with the text `18031999`, `180399`, `18032k1` or `18/03/2k1` is read as a date instead of `DOB_INVALID`.
