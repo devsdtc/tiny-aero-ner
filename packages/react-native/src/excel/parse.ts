@@ -42,7 +42,13 @@ function parseExcelDateCell(
   if (cell.isDateSerial) {
     return cell.dateIso ?? null;
   }
-  const raw = cell.raw.trim();
+  // `2k*` years: `18/03/2k1`, `18032k1` -> 2001
+  const raw = cell.raw
+    .trim()
+    .replace(
+      /^(\d{1,2}[-/.]\d{1,2}[-/.]|\d{4})2k(\d{0,2})$/i,
+      (_, dayMonth: string, yy: string) => `${dayMonth}${2000 + Number(yy)}`
+    );
   if (!raw) {
     return undefined;
   }
@@ -55,7 +61,10 @@ function parseExcelDateCell(
     return isValidCivilDate(y, m, d) ? formatIsoDate(y, m, d) : null;
   }
 
-  const dmyMatch = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(raw);
+  // `18/03/1999`, or written without separators: `18031999`, `180399`
+  const dmyMatch =
+    /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(raw) ??
+    /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(raw);
   if (dmyMatch) {
     let d = Number(dmyMatch[1]);
     let m = Number(dmyMatch[2]);

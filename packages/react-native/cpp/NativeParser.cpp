@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <ctime>
+#include <iterator>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -26,6 +27,7 @@ constexpr size_t HARD_MAX_TOKENS = Pnr2Engine::MAX_SEQ_TOKENS;
 constexpr float TAU_BIO_ACCEPT = 0.72f;
 constexpr float TAU_TITLE_ATTR = 0.80f;
 constexpr float TAU_LINK_ACCEPT = 0.60f;
+constexpr float TAU_DOC_TYPE = 0.70f;
 
 // ============================================================================
 // JSON escaping helpers
@@ -217,6 +219,17 @@ std::string trimAscii(const std::string& s) {
   while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) a++;
   while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) b--;
   return s.substr(a, b - a);
+}
+
+// `18031999`, `180399`, `18032k`, `18032k1`, `18032k10`
+bool isCompactDateShape(const std::string& s) {
+  if (s.size() < 6 || s.size() > 8) return false;
+  const bool twoK = s[4] == '2' && (s[5] == 'k' || s[5] == 'K');
+  if (!twoK && s.size() == 7) return false;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (!(twoK && i == 5) && !std::isdigit(static_cast<unsigned char>(s[i]))) return false;
+  }
+  return true;
 }
 
 ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso) {
@@ -411,13 +424,81 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
     }
   }
 
-  // Compact 8 digits DDMMYYYY
-  if (work.size() == 8 && std::all_of(work.begin(), work.end(), [](unsigned char ch) { return std::isdigit(ch); })) {
-    return finalize(std::stoi(work.substr(4, 4)), std::stoi(work.substr(2, 2)), std::stoi(work.substr(0, 2)), false);
+  // Compact DDMMYYYY / DDMMYY / DDMM2k*, with the same year rules as the separated forms
+  if (isCompactDateShape(work)) {
+    int y = 0;
+    bool twoDigit = false;
+    const int yr = resolveYear(work.substr(4), y, twoDigit);
+    if (yr == -1) return res;
+    if (yr == 1) return finalize(y, std::stoi(work.substr(2, 2)), std::stoi(work.substr(0, 2)), twoDigit);
   }
 
   res.reasons.push_back("INVALID_DOB");
   return res;
+}
+
+// ============================================================================
+// Compact dates (`18031999`, `180399`, `18032k1`)
+// ============================================================================
+// The models only learned dates written with separators and read a bare digit run as a document number.
+// Such a token is shown to the model as `18/03/1999`, so the model still decides from the context whether it
+// is a DOB, another date or neither. Shape and calendar checks only, no cue words.
+
+constexpr size_t COMPACT_DATE_EXTRA_TOKENS = 4; // one token becomes `DD / MM / YYYY`
+
+// True when the nearest digit group on that side, reached over at most one `.`, `-` or `/`, looks like part of
+// the same number (`0903 120585`, `079090.120585`). A separate 9-12 digit document number does not.
+bool continuesNumber(const std::vector<Pnr2Engine::TokenInput>& toks, size_t i, int step) {
+  auto at = [&](int k) -> const Pnr2Engine::TokenInput* {
+    const int64_t j = static_cast<int64_t>(i) + step * k;
+    return j >= 0 && j < static_cast<int64_t>(toks.size()) ? &toks[static_cast<size_t>(j)] : nullptr;
+  };
+  const auto* nb = at(1);
+  if (nb != nullptr && (nb->clean == "." || nb->clean == "-" || nb->clean == "/")) nb = at(2);
+  return nb != nullptr && nb->kind == Pnr2Engine::TokenKind::Digits && nb->clean.size() >= 3 &&
+         nb->clean.size() + toks[i].clean.size() <= 12;
+}
+
+std::vector<size_t> findCompactDates(const std::vector<Pnr2Engine::TokenInput>& toks, const std::string& todayIso) {
+  std::vector<size_t> out;
+  for (size_t i = 0; i < toks.size(); ++i) {
+    const auto& t = toks[i];
+    if (!isCompactDateShape(t.clean)) continue;
+    const ParsedDate pd = parseDateSpan(t.clean, todayIso);
+    if (pd.iso.empty() || inferPaxTypeFromDob(pd.iso, todayIso, todayIso) == "OUT_OF_RANGE") continue;
+    if (continuesNumber(toks, i, -1) || continuesNumber(toks, i, 1)) continue;
+    out.push_back(i);
+  }
+  return out;
+}
+
+// Every new token keeps the offsets of the whole number, so spans still point at the text as written.
+std::vector<Pnr2Engine::TokenInput> separateCompactDates(const std::vector<Pnr2Engine::TokenInput>& toks,
+                                                        const std::vector<size_t>& compact) {
+  std::vector<Pnr2Engine::TokenInput> out;
+  out.reserve(toks.size() + compact.size() * COMPACT_DATE_EXTRA_TOKENS);
+  size_t next = 0;
+  for (size_t i = 0; i < toks.size(); ++i) {
+    if (next >= compact.size() || compact[next] != i) {
+      out.push_back(toks[i]);
+      continue;
+    }
+    next++;
+    const std::string& digits = toks[i].clean;
+    const std::string parts[] = {digits.substr(0, 2), "/", digits.substr(2, 2), "/", digits.substr(4)};
+    for (size_t k = 0; k < std::size(parts); ++k) {
+      Pnr2Engine::TokenInput t = toks[i];
+      t.clean = parts[k];
+      // Only a `2k*` year keeps the kind and casing of the original token
+      if (k % 2 == 1) t.kind = Pnr2Engine::TokenKind::Punct;
+      else if (k < 4) t.kind = Pnr2Engine::TokenKind::Digits;
+      if (k < 4) t.casing = Pnr2Engine::TokenCasing::None;
+      t.spaceBefore = k == 0 && toks[i].spaceBefore;
+      t.spaceAfter = k + 1 == std::size(parts) && toks[i].spaceAfter;
+      out.push_back(std::move(t));
+    }
+  }
+  return out;
 }
 
 struct ParsedDoc {
@@ -641,7 +722,7 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
                              bool& okOut,
                              std::string& errOut) {
   ChunkResult res;
-  const auto doc = Tokenizer::tokenize(rawChunk);
+  auto doc = Tokenizer::tokenize(rawChunk);
   if (doc.tokens.empty()) { okOut = true; return res; }
 
   Pnr2Engine::Prediction pred;
@@ -649,7 +730,41 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
     okOut = false;
     return res;
   }
+  auto compact = findCompactDates(doc.tokens, todayIso);
+  // A number the model already reads as a passport stays one, if it has the form of a passport number.
+  size_t docIdx = 0;
+  for (const auto& sp : pred.spans) {
+    if (sp.labelId != 4) continue;
+    if (docIdx < pred.docAttrs.size() && pred.docAttrs[docIdx].docType == 2 &&
+        pred.docAttrs[docIdx].docTypeConf >= TAU_DOC_TYPE) {
+      std::erase_if(compact, [&](size_t i) {
+        return static_cast<int32_t>(i) >= sp.tStart && static_cast<int32_t>(i) < sp.tEnd &&
+               !parseDocSpan(doc.tokens[i].clean, 2).docCode.empty();
+      });
+    }
+    docIdx++;
+  }
+  if (!compact.empty() && doc.tokens.size() + compact.size() * COMPACT_DATE_EXTRA_TOKENS <= HARD_MAX_TOKENS) {
+    doc.tokens = separateCompactDates(doc.tokens, compact);
+    if (!engine.inferTokens(doc.tokens, pred, errOut)) {
+      okOut = false;
+      return res;
+    }
+  }
   okOut = true;
+
+  // A compact date right after a word the model gave no label (`sinh 18031999`, but also `HC 18031999`) is
+  // not accepted alone: once separated, the model reads a date in both cases.
+  auto followsUnlabelledWord = [&](const Pnr2Engine::NeuralSpan& sp) {
+    for (int32_t i = sp.tStart - 1; i >= 0; --i) {
+      const auto kind = doc.tokens[static_cast<size_t>(i)].kind;
+      if (kind == Pnr2Engine::TokenKind::Punct) continue;
+      if (kind != Pnr2Engine::TokenKind::Word && kind != Pnr2Engine::TokenKind::Alnum) return false;
+      return std::none_of(pred.spans.begin(), pred.spans.end(),
+                          [&](const auto& s) { return i >= s.tStart && i < s.tEnd; });
+    }
+    return false;
+  };
 
   auto rawSpanOf = [&](int32_t tStart, int32_t tEnd) -> std::pair<int32_t, int32_t> {
     return {doc.tokens[static_cast<size_t>(tStart)].start,
@@ -741,6 +856,7 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
     const std::string txt = textOf(rs);
     if (lk.attrKind == 1) {
       ParsedDate pd = parseDateSpan(txt, todayIso);
+      if (isCompactDateShape(txt) && followsUnlabelledWord(lk.attrSpan)) addUnique(pd.reasons, "LOW_CONFIDENCE");
       if (!pd.iso.empty()) {
         validDobs.push_back({lk.attrSpan, rs, std::move(pd), filterProbs(lk.probs)});
       } else if (pd.notDob) {
@@ -752,7 +868,7 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
       // Read optional Head 4 docType prediction (`0=UNKNOWN, 1=CCCD, 2=PASSPORT`) — ZERO passport cue regex!
       uint8_t modelDocType = 0;
       for (size_t di = 0; di < docSpans.size() && di < pred.docAttrs.size(); ++di) {
-        if (docSpans[di].tStart == lk.attrSpan.tStart && pred.docAttrs[di].docTypeConf >= 0.70f) {
+        if (docSpans[di].tStart == lk.attrSpan.tStart && pred.docAttrs[di].docTypeConf >= TAU_DOC_TYPE) {
           modelDocType = pred.docAttrs[di].docType;
           break;
         }
@@ -1140,7 +1256,7 @@ int32_t countUtf16Units(const std::string& s, size_t startByte, size_t endByte) 
   return units;
 }
 
-std::vector<TextChunk> splitIntoChunks(const std::string& raw) {
+std::vector<TextChunk> splitIntoChunks(const std::string& raw, const std::string& todayIso) {
   std::vector<TextChunk> chunks;
   std::vector<std::pair<size_t, size_t>> lines; // [startByte, endByte) including newline
   size_t pos = 0;
@@ -1177,7 +1293,11 @@ std::vector<TextChunk> splitIntoChunks(const std::string& raw) {
 
   for (const auto& [ls, le] : lines) {
     const std::string ln = raw.substr(ls, le - ls);
-    const size_t lineToks = trimAscii(ln).empty() ? 1 : (Tokenizer::tokenize(ln).tokens.size() + 1);
+    size_t lineToks = 1;
+    if (!trimAscii(ln).empty()) {
+      const auto lineDoc = Tokenizer::tokenize(ln);
+      lineToks += lineDoc.tokens.size() + findCompactDates(lineDoc.tokens, todayIso).size() * COMPACT_DATE_EXTRA_TOKENS;
+    }
     const int32_t lineU16 = countUtf16Units(raw, ls, le);
     if (curToks > 0 && curToks + lineToks > MAX_CHUNK_TOKENS) {
       flush(curStart, curEnd, curU16);
@@ -1217,7 +1337,7 @@ std::string parseToJson(Pnr2Engine& engine,
     return serializeResultJson(empty, std::chrono::duration<double, std::milli>(t1 - t0).count());
   }
 
-  const auto chunks = splitIntoChunks(rawText);
+  const auto chunks = splitIntoChunks(rawText, today);
   ChunkResult merged;
   for (const auto& ch : chunks) {
     bool ok = false;

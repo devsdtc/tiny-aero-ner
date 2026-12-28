@@ -182,6 +182,25 @@ test('reads standard VN xlsx with sharedStrings, inlineStr, serial dates, and su
   assert.equal(p2.passengerType, 'CHD');
 });
 
+test('reads DOB text written without separators', () => {
+  const rows = [
+    ['Họ tên', 'Ngày sinh', 'Giới tính', 'CCCD'],
+    ['Nguyễn Văn Dương', '18031999', 'Nam', '001099123456'],
+    ['Trần Thị Bình', '200792', 'Nữ', '001192123456'],
+    ['Lê Văn Cường', '31021999', 'Nam', '001099654321'],
+    ['Phạm Minh Khang', '18032k1', 'Nam', '001201123456'],
+    ['Vũ Thị Lan', '18/03/2k', 'Nữ', '001300123456'],
+  ];
+  const sheets = [{ name: 'S', rows }];
+  const res = readPassengersFromXlsx(buildXlsx({ sheets }), OPTS);
+  assert.equal(res.status, 'ok');
+  assert.equal(res.passengers[0].birthday, '1999-03-18');
+  assert.equal(res.passengers[1].birthday, '1992-07-20');
+  assert.equal(res.passengers[2].birthday, undefined);
+  assert.equal(res.passengers[3].birthday, '2001-03-18');
+  assert.equal(res.passengers[4].birthday, '2000-03-18');
+});
+
 test('denylists "Người liên hệ" column even with distinct names per row', () => {
   const bytes = buildXlsx({
     sheets: [

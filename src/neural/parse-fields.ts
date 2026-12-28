@@ -157,6 +157,13 @@ export function parseNeuralDateSpan(
     return finalize(y, m, d, false);
   }
 
+  // Compact DDMMYY / DDMM2k*, with the same year rules as the separated forms
+  if (/^\d{4}(\d{2}|2[kK]\d{0,2})$/.test(work)) {
+    const ry = resolveYear(work.slice(4));
+    if (ry.err || ry.year === undefined) return ry.err ?? { reasons: ['INVALID_DOB'] };
+    return finalize(ry.year, Number(work.slice(2, 4)), Number(work.slice(0, 2)), ry.twoDigit);
+  }
+
   return { reasons: ['INVALID_DOB'] };
 }
 

@@ -5,6 +5,7 @@
 
 import {
   DOB_LABEL_WORDS,
+  DOC_LABEL_WORDS,
   EXPIRY_LABEL_WORDS,
   FLIGHT_LABEL_WORDS,
   MONTH_MAP,
@@ -80,6 +81,23 @@ function parseTwoKYear(raw: string, referenceYear: number): number | null {
 
 function isDateSep(t: Token | undefined): boolean {
   return !!t && t.kind === 'punct' && (t.clean === '/' || t.clean === '-' || t.clean === '.');
+}
+
+/** Neighbouring digit group that may belong to the same number (`0903 120585`, `079090.120585`). */
+function isPartOfLongerNumber(tokens: readonly Token[], i: number): boolean {
+  return [-1, 1].some((step) => {
+    const nb = isDateSep(tokens[i + step]) ? tokens[i + 2 * step] : tokens[i + step];
+    return nb?.kind === 'digits' && nb.clean.length >= 3 && nb.clean.length + tokens[i].clean.length <= 12;
+  });
+}
+
+/** Digits right after a document or booking-code label (`HC 180399`, `mã đặt chỗ: 180399`). */
+function followsCodeLabel(tokens: readonly Token[], i: number): boolean {
+  let k = i - 1;
+  while (k >= 0 && tokens[k].kind === 'punct') k--;
+  const last = tokens[k]?.kind === 'word' ? tokens[k].fold : '';
+  const prev = tokens[k - 1]?.kind === 'word' ? tokens[k - 1].fold : '';
+  return DOC_LABEL_WORDS.has(last) || ['pnr', 'code', 'ma'].includes(last) || (prev === 'dat' && last === 'cho');
 }
 
 function normalizeCueWindow(tokens: readonly Token[], startIdx: number): {
@@ -465,6 +483,35 @@ export function detectDates(
       const d2 = Number(s.slice(6, 8));
       if (cue.isDobCue && isValidCivilDate(y2, m2, d2) && y2 >= 1915 && y2 <= refYear) {
         results.push(classifyDateCandidate(tokens, raw, i, i + 1, y2, m2, d2, [], todayIso));
+        continue;
+      }
+    }
+
+    // 6b. Compact 6-digit DDMMYY. Six digits are often something else (booking code, part of a phone number),
+    // so without a DOB cue the date is only suggested for review.
+    if (t0.kind === 'digits' && t0.clean.length === 6 && !isPartOfLongerNumber(tokens, i)) {
+      const d = Number(t0.clean.slice(0, 2));
+      const m = Number(t0.clean.slice(2, 4));
+      const y = expandTwoDigitYear(Number(t0.clean.slice(4, 6)), refYear);
+      const cue = normalizeCueWindow(tokens, i);
+      const expiryLikeYear = y + 100 <= refYear + 15;
+      if (isValidCivilDate(y, m, d) && (cue.isDobCue || (!expiryLikeYear && !followsCodeLabel(tokens, i)))) {
+        const reasons: ReasonCode[] = [];
+        if (shouldReviewTwoDigitYear(y, refYear)) reasons.push('TWO_DIGIT_YEAR');
+        if (!cue.isDobCue) reasons.push('LOW_CONFIDENCE');
+        results.push(classifyDateCandidate(tokens, raw, i, i + 1, y, m, d, reasons, todayIso));
+        continue;
+      }
+    }
+
+    // 6c. Compact DDMM + `2k*` year: `18032k`, `18032k1`, `18032k10`
+    const compactTwoK = t0.kind === 'alnum' ? /^(\d{2})(\d{2})(2[kK]\d{0,2})$/.exec(t0.clean) : null;
+    if (compactTwoK && !followsCodeLabel(tokens, i)) {
+      const d = Number(compactTwoK[1]);
+      const m = Number(compactTwoK[2]);
+      const y = parseTwoKYear(compactTwoK[3], refYear);
+      if (y !== null && isValidCivilDate(y, m, d)) {
+        results.push(classifyDateCandidate(tokens, raw, i, i + 1, y, m, d, [], todayIso));
         continue;
       }
     }

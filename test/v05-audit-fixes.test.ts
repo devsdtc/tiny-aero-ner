@@ -305,4 +305,19 @@ describe('v0.5 audit fixes (Opus 5.6 + Gemini 4 Neon)', () => {
     assert.equal(diffType.passengers[0].fields.type.status, 'review');
     assert.ok(diffType.passengers[0].fields.type.reasons.includes('CCCD_DOB_MISMATCH'));
   });
+
+  it('reads a DOB written without separators; DDMMYY without a cue is only suggested', () => {
+    const dob = (msg: string) => parsePassengers(msg, OPTS).passengers[0].fields.birthday;
+    assert.equal(dob('NGUYEN VAN DUONG 18031999').status, 'accepted');
+    assert.equal(dob('NGUYEN VAN DUONG 18031999').value, '1999-03-18');
+    assert.equal(dob('NGUYEN VAN DUONG ngày sinh 180399').status, 'accepted');
+    assert.equal(dob('NGUYEN VAN DUONG 180399').status, 'review');
+    assert.equal(dob('NGUYEN VAN DUONG 180399').value, '1999-03-18');
+    assert.equal(dob('NGUYEN VAN DUONG 18032k').value, '2000-03-18');
+    assert.equal(dob('NGUYEN VAN DUONG 18032k1').value, '2001-03-18');
+    assert.equal(dob('NGUYEN VAN DUONG 18032K10').status, 'accepted');
+    for (const tail of ['mã đặt chỗ 180399', 'PNR 180399', '0903 120585', '150330']) {
+      assert.equal(dob(`NGUYEN VAN DUONG ${tail}`).status, 'missing', tail);
+    }
+  });
 });

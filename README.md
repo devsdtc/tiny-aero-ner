@@ -106,7 +106,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 ```bash
 # Lõi nghiên cứu & Rule v0.5
 npm run typecheck                                              # Kiểm tra TypeScript strict
-TZ=UTC npm test && TZ=America/New_York npm test                # 59/59 tests trên 2 múi giờ
+TZ=UTC npm test && TZ=America/New_York npm test                # 60/60 tests trên 2 múi giờ
 npm run eval -- --set data/realistic/test_neon.jsonl --compare --slices
 npm run bench && npm run check:hermes
 

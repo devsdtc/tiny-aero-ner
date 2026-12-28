@@ -170,6 +170,17 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
     ].join('\n'),
   },
   {
+    id: 'compact_dob',
+    label: 'Ngày sinh viết liền',
+    tag: 'Viết liền',
+    text: [
+      '1. NGUYEN VAN DUONG MR 18031999',
+      '2. TRAN THI BINH MS 200792 001192123456',
+      '3. LE GIA BAO MSTR 150520',
+      '4. PHAM MINH KHANG MR 18032k1',
+    ].join('\n'),
+  },
+  {
     id: 'legacy_example',
     label: 'Chuẩn Legacy cũ',
     tag: 'Legacy',

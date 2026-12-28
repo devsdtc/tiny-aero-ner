@@ -175,6 +175,67 @@ int main(int argc, char** argv) {
           "A title that contradicts the CCCD must stay in review: " + titled);
   }
 
-  std::cout << "[PASS] native_parser_test (12/12 regression checks)\n";
+  // 13. DOB written without separators (`18031999`, `180399`)
+  {
+    const auto parse = [&](const std::string& text) {
+      return NativeParser::parseToJson(engine, text, "2026-08-20", "2026-01-10");
+    };
+    const std::string accepted = "\"birthday\":{\"status\":\"accepted\",\"value\":\"1999-03-18\"";
+    for (const char* text : {"NGUYEN VAN DUONG 18031999", "NGUYEN VAN DUONG 180399", "NGUYEN VAN DUONG MR 18031999",
+                             "NGUYEN VAN DUONG\n180399", "18031999 NGUYEN VAN DUONG",
+                             "NGUYEN VAN DUONG 180399 001099123456", "NGUYEN VAN DUONG 18031999 0912345678"}) {
+      const std::string json = parse(text);
+      CHECK(json.find(accepted) != std::string::npos, std::string("Expected 1999-03-18 for ") + text + ": " + json);
+    }
+    CHECK(parse("NGUYEN VAN DUONG 18031999").find("\"span\":[17,25]") != std::string::npos,
+          "The DOB span must cover the number as written");
+    const std::string two = parse("NGUYEN VAN DUONG 180399\nTRAN THI BINH 200792");
+    CHECK(two.find(accepted) != std::string::npos && two.find("\"value\":\"1992-07-20\"") != std::string::npos,
+          "Expected one compact DOB per passenger: " + two);
+
+    // `2k` years are explicit, so they are accepted like `18/03/2k1`
+    for (const auto& [text, iso] : std::vector<std::pair<std::string, std::string>>{
+             {"NGUYEN VAN DUONG 18032k", "2000-03-18"},
+             {"NGUYEN VAN DUONG MR 18032k1", "2001-03-18"},
+             {"18032K10 NGUYEN VAN DUONG", "2010-03-18"}}) {
+      const std::string json = parse(text);
+      CHECK(json.find("\"birthday\":{\"status\":\"accepted\",\"value\":\"" + iso + "\"") != std::string::npos,
+            "Expected " + iso + " for " + text + ": " + json);
+    }
+
+    // Two-digit years from 2000 on, and numbers after an unlabelled word, are only suggested
+    const std::string child = parse("LE GIA BAO MSTR 150520");
+    CHECK(child.find("\"birthday\":{\"status\":\"review\",\"value\":\"2020-05-15\"") != std::string::npos &&
+              child.find("TWO_DIGIT_YEAR") != std::string::npos,
+          "Expected 2020-05-15 in review: " + child);
+    for (const char* text : {"NGUYEN VAN DUONG sinh 18031999", "NGUYEN VAN DUONG HC 18031999"}) {
+      const std::string json = parse(text);
+      CHECK(json.find("\"birthday\":{\"status\":\"review\",\"value\":\"1999-03-18\"") != std::string::npos,
+            std::string("Expected review for ") + text + ": " + json);
+    }
+
+    // Not a DOB: booking code, issue date, part of a phone number, impossible date, expiry-like year
+    for (const char* text : {"NGUYEN VAN DUONG ma dat cho 180399", "NGUYEN VAN DUONG 001099123456 cap 18032021",
+                             "NGUYEN VAN DUONG 0903 120585", "NGUYEN VAN DUONG 31021999", "NGUYEN VAN DUONG 150330",
+                             "NGUYEN VAN DUONG 31022k1", "NGUYEN VAN DUONG 18032k30"}) {
+      const std::string json = parse(text);
+      CHECK(json.find("\"birthday\":{\"status\":\"missing\"") != std::string::npos,
+            std::string("Expected no DOB for ") + text + ": " + json);
+    }
+    const std::string withDob = parse("NGUYEN VAN DUONG 20/07/1992 HC 12051985");
+    CHECK(withDob.find("\"birthday\":{\"status\":\"accepted\",\"value\":\"1992-07-20\"") != std::string::npos,
+          "A date-like number must not replace the written DOB: " + withDob);
+
+    // A long list still fits in the token limit once every date is separated
+    std::string list;
+    for (int i = 0; i < 80; ++i) list += "NGUYEN VAN DUONG 180399\n";
+    const std::string many = parse(list);
+    const std::string dob = "\"value\":\"1999-03-18\"";
+    size_t count = 0;
+    for (size_t p = many.find(dob); p != std::string::npos; p = many.find(dob, p + 1)) count++;
+    CHECK(count == 80, "Expected 80 DOBs, got " + std::to_string(count));
+  }
+
+  std::cout << "[PASS] native_parser_test (13/13 regression checks)\n";
   return 0;
 }

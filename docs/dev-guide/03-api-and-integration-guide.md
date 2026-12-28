@@ -130,7 +130,7 @@ Mỗi trường trong `passenger.fields` đều có kiểu `FieldResult<T>`:
 | **Tên & Độ tin cậy** | `SINGLE_WORD_NAME` | Tên chỉ có 1 từ — không đạt chuẩn `rxFullName` ($\ge 2$ từ) của LBA. |
 | | `GLUED_TITLE` | Danh xưng bị dính liền vào tên (ví dụ `VAN ANMR`) — hệ thống đã tách, cần kiểm tra lại. |
 | | `NAME_ORDER_UNCERTAIN` | Thứ tự họ/tên không chắc chắn *(khai báo trong type để mở rộng)*. |
-| | `LOW_CONFIDENCE` | Độ tin cậy trích xuất thấp (ví dụ ngày dính lỗi OCR `O1/03/1995` hoặc tên CRF-only có xác suất `0.90–0.95`). Bản C++ cũng gắn cho tên không kèm ngày sinh hay giấy tờ nào trong khi khách khác cùng tin thì có. |
+| | `LOW_CONFIDENCE` | Độ tin cậy trích xuất thấp (ví dụ ngày dính lỗi OCR `O1/03/1995` hoặc tên CRF-only có xác suất `0.90–0.95`). Bản C++ cũng gắn cho tên không kèm ngày sinh hay giấy tờ nào trong khi khách khác cùng tin thì có, và cho ngày sinh viết liền đứng ngay sau một từ khác (`sinh 18031999`, `HC 18031999`) vì có thể là số giấy tờ. |
 
 ---
 

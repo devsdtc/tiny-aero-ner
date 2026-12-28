@@ -8,7 +8,7 @@ tiny-aero-ner/
 │   ├── cpp/                    # Tokenizer, Pnr2Engine (kernel ở PackedLinear.hpp), NativeParser, MrzReader; test ở cpp/tests/
 │   ├── ios/ & android/         # Apple Vision / Android ML Kit unbundled (~0 KB iOS / ~0.46 MB Android), nắn phẳng giấy tờ
 │   ├── src/                    # TinyAeroNer*.nitro.ts, NitroRunner, excel/, id-doc/, ocr/
-│   ├── test/                   # 57 tests: Excel, id-doc, OCR, runner
+│   ├── test/                   # 58 tests: Excel, id-doc, OCR, runner
 │   ├── assets/                 # Model đọc dòng MRZ (FastMRZ INT8, ~0.6 MB)
 │   └── example/                # App mẫu bare RN 0.89.1 (Text NER, Excel, OCR / ID, Số liệu)
 ├── models/                     # Artifact PNR2 INT8 dùng chung (web & mobile)
@@ -18,7 +18,7 @@ tiny-aero-ner/
 ├── neural/                     # Pipeline PyTorch huấn luyện & export PNR2 INT8 (v1 & v2)
 ├── training/                   # Pipeline Python CRF cũ (uv + python-crfsuite)
 ├── scripts/                    # CLI: generate, generate-v2, evaluate, bench, check-hermes.sh, export-mrz-model.py
-├── test/                       # 59 tests (8 suites: regression, parity, special-names, v0.5...)
+├── test/                       # 60 tests (8 suites: regression, parity, special-names, v0.5...)
 ├── data/                       # dev, sealed, sealed_v2, realistic, distill/
 ├── baseline/                   # Bản đóng băng bộ regex cũ để đối chiếu công bằng
 └── docs/                       # research/, dev-guide/, archive/, app-integration-notes.md
@@ -41,7 +41,7 @@ tiny-aero-ner/
 # 1. Kiểm tra kiểu TypeScript nghiêm ngặt
 npm run typecheck
 
-# 2. Chạy toàn bộ 59 bài test (8 suites) trên CẢ 2 múi giờ
+# 2. Chạy toàn bộ 60 bài test (8 suites) trên CẢ 2 múi giờ
 TZ=UTC npm test && TZ=America/New_York npm test
 
 # 3. Đánh giá benchmark chuẩn (thêm --neural / --guard nếu muốn đối chiếu Track B v1)
@@ -57,7 +57,7 @@ npm run check:hermes
 Trong `packages/react-native/`:
 
 ```bash
-# 5. Kiểm tra gói npm (57 tests)
+# 5. Kiểm tra gói npm (58 tests)
 yarn typecheck && yarn lint && yarn prepare && yarn test
 
 # 6. Test C++ (cần khi sửa cpp/)
@@ -94,14 +94,14 @@ yarn example android
 Xem chi tiết thêm tại [`packages/react-native/example/README.md`](../../packages/react-native/example/README.md).
 
 ### Các tab trong App Example
-- **`Text NER`:** 4 chế độ (`Rule v0.5`, `Neural AI`, `Legacy cũ`, `So sánh`) + 15 preset tin nhắn, hiển thị badge xanh (`accepted`) / vàng (`review`) / trống (`missing`) và độ trễ thực tế.
+- **`Text NER`:** 4 chế độ (`Rule v0.5`, `Neural AI`, `Legacy cũ`, `So sánh`) + 16 preset tin nhắn, hiển thị badge xanh (`accepted`) / vàng (`review`) / trống (`missing`) và độ trễ thực tế.
 - **`Excel`:** Demo `readPassengersFromXlsx` import trực tiếp từ `@datacomvn/tiny-aero-ner`.
 - **`OCR / ID`:** Demo trạng thái native, chọn nhiều ảnh, chụp ảnh, nút **Quét giấy tờ** (màn quét của Google, chỉ Android), `scanDocument(uri)` (dùng ngày thực tế thiết bị) và các mẫu QR/MRZ thuần TS (`/id-doc`).
 - **`Số liệu` (`AiInfoTab`):** Tóm tắt kết quả Track A v2, 4-head parity, overhead JSI, kiến trúc 1 gói duy nhất, và cảnh báo trung thực về dữ liệu giả lập.
 
 ---
 
-## 5. Danh sách đầy đủ 15 Preset (`packages/react-native/example/src/demo/presets.ts`)
+## 5. Danh sách đầy đủ 16 Preset (`packages/react-native/example/src/demo/presets.ts`)
 
 Ngày bay mặc định trong example: `flightDate = '2026-06-15'`, `today = '2026-01-10'`.
 
@@ -121,7 +121,8 @@ Ngày bay mặc định trong example: `flightDate = '2026-06-15'`, `today = '20
 | 12 | `special_names` | Dân tộc & Nam/Nữ | `Đặc biệt` | 8 khách gồm tên dân tộc (`A Sủ`, `H'Hen Niê`...), `Nam`/`Nữ`, tên Ả Rập/Mã Lai |
 | 13 | `multi_msg_zalo` | Paste nhiều tin Zalo | `Đa tin` | 5 tin Zalo liên tiếp của `Chị Trang` có timestamp, `ck`/`vk`, `HC: P8821049`, `bé trai`, SĐT |
 | 14 | `multi_msg_mixed` | Gộp chat + bảng + GDS | `Đa định dạng` | Trộn chat + form dọc `Đoàn Thị Hân` (`Ngày cấp`) + bảng TSV tách `Họ`/`Tên` + `SSR DOCS` + MST hóa đơn |
-| 15 | `legacy_example` | Chuẩn Legacy cũ | `Legacy` | Mẫu đơn chuẩn cũ: `Nguyễn Văn A Mr 01/01/1990 P321123321111` |
+| 15 | `compact_dob` | Ngày sinh viết liền | `Viết liền` | Ngày sinh `18031999`, `200792`, `18032k1` và năm từ 2000 (`150520`) → `TWO_DIGIT_YEAR` |
+| 16 | `legacy_example` | Chuẩn Legacy cũ | `Legacy` | Mẫu đơn chuẩn cũ: `Nguyễn Văn A Mr 01/01/1990 P321123321111` |
 
 ---
 

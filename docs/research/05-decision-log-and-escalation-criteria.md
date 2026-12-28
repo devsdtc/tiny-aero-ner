@@ -112,6 +112,30 @@
 - **Cách đo Android:** máy ảo không có Play Store nên không tải được model ML Kit; bản đo gắn thêm model ML Kit vào APK bằng script tạm, không nằm trong repo. Màn quét của Google chưa chạy được trên máy ảo này.
 - **Giới hạn:** ảnh lóa che mất chữ vẫn không đọc được. Mặt trước CCCD có QR nhòe hoặc ảnh 900 px không cải thiện: iOS đúng 5/20 mỗi nhóm và hầu hết phải xem lại, Android 0/20. Chưa đo trên điện thoại và giấy tờ thật; cổng kiểm tra giấy tờ thật ở ADR-008 vẫn giữ nguyên.
 
+### ADR-012: Đọc ngày sinh viết liền (`18031999`, `180399`) mà không train lại
+- **Trạng thái:** Đã áp dụng ngày 2026-12-28, chưa phát hành.
+- **Bối cảnh:** Dữ liệu huấn luyện chỉ có ngày viết có dấu ngăn cách, nên model coi dãy 8 hoặc 6 số là số giấy tờ và khách bị thiếu ngày sinh.
+- **Quyết định:**
+  - **Text NER (C++):** chuỗi viết liền là ngày `DDMMYYYY`, `DDMMYY` hoặc `DDMM2k*` (`18032k`, `18032k1`) hợp lệ trong khoảng tuổi cho phép được tách thành `18/03/1999` ở mức token rồi chạy model lại. Model vẫn tự quyết định đó là ngày sinh, ngày khác hay không phải ngày. Không dùng từ khóa ngôn ngữ, `span` vẫn trỏ về chuỗi gốc.
+  - Không tách số mà model đã nhận là hộ chiếu, hoặc số giống một phần của số dài hơn (`0903 120585`).
+  - Số đứng ngay sau một từ model không gán nhãn thì `review`. Sau khi tách, model đọc `HC 18031999` thành ngày sinh giống hệt `sinh 18031999`, nên không tự chấp nhận được.
+  - **Luật TS (`src/`):** 8 số đã có từ trước; 6 số có nhãn ngày sinh thì nhận, không có nhãn thì `review`; `DDMM2k*` thì nhận. Model v1 bản TS chưa tách ngày viết liền.
+  - **Excel:** ô chữ `18031999`, `180399`, `18032k1` hoặc `18/03/2k1` trong cột ngày sinh được đọc như ngày. OCR/giấy tờ không cần đổi.
+- **Bằng chứng (model `v3.1`):** lấy các tin có ngày sinh trong `data/` (gồm cả tập train) rồi viết liền ngày sinh, được `1,063` tin. Đếm theo khách:
+
+| Cách viết | Bản | Đúng, tự nhận | Đúng, cần xem lại | Thiếu |
+|---|---|---:|---:|---:|
+| `18031999` | Trước | `83` | `47` | `1,756` |
+| `18031999` | Sau | `1,344` | `491` | `47` |
+| `180399` | Trước | `36` | `2` | `1,847` |
+| `180399` | Sau | `1,124` | `696` | `55` |
+| `18/03/1999` (đối chiếu) | Không đổi | `1,721` | `118` | `42` |
+
+- **Năm viết `2k*`:** `260` tin có khách sinh từ năm 2000, viết thành `18032k1`. Đếm cả khách không đổi cách viết: đúng tăng từ `336` lên `630`, thiếu giảm từ `303` còn `6`, không thêm lỗi nào so với `18/03/2001`. Giá tiền trùng dạng này (`giá 10102k`) có thể bị gợi ý thành ngày sinh nếu khách chưa có ngày sinh.
+- **An toàn:** mọi ngày sinh bị tự nhận sai (`3` khách) cũng sai y hệt khi viết `18/03/1999`. Trên `1,276` tin gốc chỉ `1` tin đổi kết quả, nhận thêm đúng một ngày sinh viết liền. Khi viết liền ngày bay, ngày cấp, ngày hết hạn (`213` tin), model v2 không thêm lỗi nào so với bản có dấu; model v1 thêm `1`.
+- **Đánh đổi:** `sinh 18031999` phải xem lại dù thường đúng. Tin có ngày viết liền chạy model hai lần.
+- **Hạn chế:** dữ liệu tổng hợp. Chưa đọc `18 03 1999` và `19990318`.
+
 ---
 
 ## 2. Tiêu chí nâng cấp có điều kiện (Pre-Registered Escalation Criteria)
