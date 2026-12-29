@@ -179,6 +179,8 @@ const HEADER_MATCHERS: ReadonlyArray<{
   },
 ];
 
+const DOCUMENT_DETAIL_HEADER = /\b(HAN|NGAY CAP|NOI CAP)\b|EXPIR|ISSUE|VALID/;
+
 function isContactOrExcludedHeader(normHeader: string): boolean {
   if (!normHeader) {
     return false;
@@ -342,6 +344,20 @@ export function inferExcelColumns(
     const normHeader = foldAsciiUpper(rawHeader);
     const excluded = isContactOrExcludedHeader(normHeader);
     let roles = matchHeaderRoles(rawHeader);
+    // `Hạn hộ chiếu`, `Ngày cấp CCCD` hold dates about a document. `Số CCCD (còn hạn)` holds numbers,
+    // so the cells decide, not the words of the header.
+    const detail = DOCUMENT_DETAIL_HEADER.test(normHeader);
+    if (detail && roles.includes('documentCode')) {
+      const cells = sampleRows
+        .map((r) => r.cells[col])
+        .filter((c) => c?.raw.trim());
+      const dates = cells.filter((c) =>
+        looksLikeDateValue(c!.raw, c!.isDateSerial)
+      );
+      if (dates.length * 2 >= cells.length) {
+        roles = roles.filter((role) => role !== 'documentCode');
+      }
+    }
 
     if (!excluded && roles.length === 0 && sampleRows.length > 0) {
       let nonEmpty = 0;
@@ -366,7 +382,7 @@ export function inferExcelColumns(
 
       if (nonEmpty > 0) {
         const inferred: ExcelColumnRole[] = [];
-        if (nDate / nonEmpty >= 0.6) inferred.push('birthday');
+        if (nDate / nonEmpty >= 0.6 && !detail) inferred.push('birthday');
         else if (nDoc / nonEmpty >= 0.6) inferred.push('documentCode');
         else if (nGender / nonEmpty >= 0.7) inferred.push('gender');
         else if (nType / nonEmpty >= 0.7) inferred.push('passengerType');
@@ -454,6 +470,7 @@ export function inferExcelColumns(
     ...(nameParts !== undefined ? { nameParts, nameOrder } : {}),
     ...(birthday !== undefined ? { birthday } : {}),
     ...(documentCode !== undefined ? { documentCode } : {}),
+    ...(docCols.length > 1 ? { extraDocumentCodes: docCols.slice(1) } : {}),
     ...(gender !== undefined ? { gender } : {}),
     ...(passengerType !== undefined ? { passengerType } : {}),
   };

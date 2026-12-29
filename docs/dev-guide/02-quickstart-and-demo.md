@@ -8,7 +8,7 @@ tiny-aero-ner/
 │   ├── cpp/                    # Tokenizer, Pnr2Engine (kernel ở PackedLinear.hpp), NativeParser, MrzReader; test ở cpp/tests/
 │   ├── ios/ & android/         # Apple Vision / Android ML Kit unbundled (~0 KB iOS / ~0.46 MB Android), nắn phẳng giấy tờ
 │   ├── src/                    # TinyAeroNer*.nitro.ts, NitroRunner, excel/, id-doc/, ocr/
-│   ├── test/                   # 63 tests: Excel, id-doc, OCR, runner
+│   ├── test/                   # 78 tests: camera, Excel, id-doc, OCR, runner
 │   ├── assets/                 # Model đọc dòng MRZ (FastMRZ INT8, ~0.6 MB)
 │   └── example/                # App mẫu bare RN 0.89.1 (Text NER, Excel, OCR / ID, Số liệu)
 ├── models/                     # Artifact PNR2 INT8 dùng chung (web & mobile)
@@ -57,7 +57,7 @@ npm run check:hermes
 Trong `packages/react-native/`:
 
 ```bash
-# 5. Kiểm tra gói npm (63 tests)
+# 5. Kiểm tra gói npm (78 tests)
 yarn typecheck && yarn lint && yarn prepare && yarn test
 
 # 6. Test C++ (cần khi sửa cpp/)

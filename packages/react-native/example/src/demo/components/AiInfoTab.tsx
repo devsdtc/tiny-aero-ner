@@ -72,8 +72,8 @@ export function AiInfoTab() {
         </Text>
         <Text style={styles.heroSub}>
           0 JS heuristic, 0 regex cue-word, 0 tryParseGds: toàn bộ Tokenizer →
-          Chunker (≤512) → HierSepCNN_CRF 4-head → xác thực lịch/CCCD/tuổi chạy
-          100% trong C++20 Nitro qua 1 hàm parse(text, flightDate, today).
+          HierSepCNN_CRF 4-head → xác thực lịch/CCCD/tuổi chạy 100% trong C++20
+          Nitro qua 1 hàm parse(text, flightDate, today).
         </Text>
         <Text style={styles.heroNote}>
           Parity PyTorch INT8 ↔ C++20: 100.000% cả 4 heads (BIO 1,832/1,832 ·

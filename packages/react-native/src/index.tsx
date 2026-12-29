@@ -154,7 +154,7 @@ export function isModelLoaded(): boolean {
 
 /**
  * Direct end-to-end native C++20 wrapper:
- * `rawText` -> C++ Tokenizer -> Chunker (<=512) -> `PNR2` INT8 model
+ * `rawText` -> C++ Tokenizer -> `PNR2` INT8 model
  * -> deterministic calendar/CCCD/age validation -> `ParseResult` JSON string.
  */
 export function parse(

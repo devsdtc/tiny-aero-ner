@@ -92,7 +92,7 @@ if (runner instanceof NitroRunner) {
 }
 ```
 
-- **Khác biệt lớn nhất so với Track B TS:** toàn bộ `Tokenizer` → `Chunker (≤ 512)` → `HierSepCNN_CRF 4-head` → xác thực lịch/CCCD/tuổi chạy **100% trong C++20** (0 JS heuristic, 0 `tryParseGds`, 0 regex cue-word).
+- **Khác biệt lớn nhất so với Track B TS:** toàn bộ `Tokenizer` → `HierSepCNN_CRF 4-head` → xác thực lịch/CCCD/tuổi chạy **100% trong C++20** (0 JS heuristic, 0 `tryParseGds`, 0 regex cue-word).
 - **Bản `2.1.0`:** nhanh hơn khoảng `3.2x`, thêm luật `review` (ADR-009), giới tính lấy theo CCCD được chấp nhận (ADR-010). Model không đổi.
 - **Bản `2.1.1`:** đọc ngày sinh viết liền (ADR-012). Model không đổi.
 - **Bản `2.2.0`:** model `v3.2`, đọc thêm `18 03 1999` (ADR-013).

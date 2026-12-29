@@ -1,2 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <provider
+      android:name="com.margelo.nitro.datacomvn.tinyaeroner.CameraPhotoCleanup"
+      android:authorities="${applicationId}.tinyaeroner.cleanup"
+      android:exported="false" />
+  </application>
 </manifest>

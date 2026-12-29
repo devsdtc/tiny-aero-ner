@@ -22,7 +22,10 @@ export type ExcelReasonCode =
   | 'DOB_INVALID'
   | 'DOB_OUT_OF_RANGE'
   | 'PAX_TYPE_AGE_MISMATCH'
-  | 'MISSING_NAME';
+  | 'MISSING_NAME'
+  | 'DOC_CODE_UNRECOGNIZED'
+  | 'TWO_DIGIT_YEAR'
+  | 'INVALID_FLIGHT_DATE';
 
 export interface ExcelColumnMapping {
   readonly fullName?: number;
@@ -32,6 +35,8 @@ export interface ExcelColumnMapping {
   readonly nameOrder?: 'surname-first' | 'given-first';
   readonly birthday?: number;
   readonly documentCode?: number;
+  /** Further document columns (e.g. passport next to CCCD), used when the first cell is empty. */
+  readonly extraDocumentCodes?: readonly number[];
   readonly gender?: number;
   readonly passengerType?: number;
 }

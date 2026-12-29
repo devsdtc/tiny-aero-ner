@@ -182,6 +182,16 @@
 
 ---
 
+### ADR-015: Đọc cả danh sách dài trong một lần, không cắt đoạn
+- **Trạng thái:** Đã áp dụng ngày 2026-12-29, thuộc bản `2.5.0`. Mỗi lần dùng thực tế khoảng 12–20 khách.
+- **Bối cảnh:** cắt văn bản quá 256 token làm khách ở chỗ cắt nhận ngày sinh, số giấy tờ của người khác ở trạng thái `accepted`. Cửa sổ trượt vẫn sai với danh sách xếp theo cụm (vài tên, rồi vài ngày sinh, rồi vài số).
+- **Quyết định:** model là CNN nên chạy cả văn bản một lần (tối đa 16.384 token, khoảng 1.000 khách; dài hơn thì trả lỗi). Ngày sinh, số giấy tờ chỉ được ghép với tên cách không quá 64 token, hoặc tên có cùng thứ tự (lệch tối đa 4) để giữ kiểu xếp cột. Nếu để mọi tên cùng cạnh tranh thì danh sách dài gần như không còn trường nào `accepted`.
+- **Đo trên 1.040 tin nhắn đánh giá:** kết quả tốt hơn một chút (`Cov 88,42% → 88,65%`, `FAR 3,78% → 3,68%`, `PEM` giữ nguyên). Trên danh sách bịa xếp theo cụm, không còn trường `accepted` nào của người khác.
+- **Số thứ tự:** model ghép một phần theo thứ tự ("ngày thứ ba của tên thứ ba"). Đếm trên cả danh sách thì một khách thiếu ngày sinh làm lệch mọi khách sau, nên số đếm được đồng bộ lại theo số tên ở mỗi nhóm mới. Đo trên danh sách bịa 13 kiểu, có và không thiếu trường: trường `accepted` sai `532 → 15`, đúng `45.969 → 64.001` (so với bản trước). Ngày, số đứng trước tên trên cùng dòng lấy số thứ tự của tên đó; nếu vẫn bị ghép sang tên dòng khác thì là `review`.
+- **Còn lại (giới hạn của model, có từ trước):** danh sách ghi ngày sinh hoặc số giấy tờ ở dòng riêng phía trên tên, hoặc nhiều khách trên một dòng ngăn bằng dấu, vẫn có thể ghép nhầm. Danh sách xếp theo cột mà thiếu trường thì mọi ghép đều là `review`.
+
+---
+
 ## 2. Tiêu chí nâng cấp có điều kiện (Pre-Registered Escalation Criteria)
 
 Mọi bước nâng cấp mô hình tiếp theo đều phải vượt qua các **cổng định lượng tiền đăng ký** trên **dữ liệu thật đã được sự đồng ý và ẩn danh (consented anonymized real agent messages)** — không quyết định dựa trên dữ liệu tổng hợp.

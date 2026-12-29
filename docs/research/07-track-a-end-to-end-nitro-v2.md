@@ -16,7 +16,7 @@ Sau Track B Iter 5 (`817ccd1`), kiểm toán độc lập chỉ ra các lỗi th
 ```text
 rawText (UTF-8 / UTF-16, NFD hoặc NFC)
   → Tokenizer.cpp     (bản sao exact của src/normalize.ts + src/tokenize.ts, incl. 132/132 VN NFD→NFC)
-  → Chunker           (đếm token thực ≤ 512 / chunk, giữ nguyên offset UTF-16)
+  → Không cắt đoạn    (model đọc cả văn bản, xem ADR-015; giữ nguyên offset UTF-16)
   → Pnr2Engine.cpp    (dynamic config từ manifest PNR2, hỗ trợ cả v1 3-head và v2 4-head)
   → NativeParser.cpp  (1-to-1 greedy Biaffine + CHỈ xác thực toán học xác định)
   → ParseResult JSON  (trả qua 1 hàm JSI duy nhất: parse(rawText, flightDate?, today?))

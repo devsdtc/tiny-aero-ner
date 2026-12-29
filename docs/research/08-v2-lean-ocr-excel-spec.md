@@ -30,6 +30,8 @@
 
 **Document camera (ADR-014):** `DocumentCamera` is part of the unified package and exported only from `/camera`. It needs `react-native-vision-camera`, `react-native-nitro-image` and `react-native-safe-area-context` as optional peer dependencies, installed only by apps that use it.
 
+**Excel rows are never dropped silently:** a row with a birthday or document but no name is returned with `MISSING_NAME`; a document number in an unknown format is kept with `DOC_CODE_UNRECOGNIZED`; extra document columns fill empty cells of the first one.
+
 ## 3. Open Items to Verify on Real Hardware/Cards
 
 1. Exact QR field ordering beyond field `[7]` on Thẻ Căn cước 2024 (including under-14 cards).

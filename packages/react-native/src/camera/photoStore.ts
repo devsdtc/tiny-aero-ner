@@ -9,9 +9,10 @@ export function photoStore(): TinyAeroNerOcr {
   return native;
 }
 
-// Photos live for one app run. This removes what a killed app left behind.
-try {
-  photoStore().clearCameraPhotos();
-} catch {
-  // Not linked: taking a photo reports the failure.
+/**
+ * Deletes `DocumentCamera` photos the app no longer needs. Other files are ignored.
+ * Photos left over are removed at the next app start.
+ */
+export function deleteDocumentPhotos(uris: readonly string[]): void {
+  if (uris.length > 0) photoStore().deleteCameraPhotos([...uris]);
 }

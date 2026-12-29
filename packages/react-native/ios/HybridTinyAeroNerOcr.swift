@@ -48,10 +48,6 @@ public final class HybridTinyAeroNerOcr: HybridTinyAeroNerOcrSpec {
     }
   }
 
-  public func clearCameraPhotos() throws {
-    try? FileManager.default.removeItem(at: Self.cameraDirectory)
-  }
-
   public override init() {
     super.init()
   }

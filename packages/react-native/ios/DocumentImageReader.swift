@@ -34,23 +34,24 @@ enum DocumentImageReader {
     let first = try recognize(image)
     result.qrPayloads = first.qr
     result.textLines = first.lines.map(\.text)
-    if !result.qrPayloads.isEmpty { return result }
+    if result.qrPayloads.contains(where: isCccdQr) { return result }
 
     let flat = flatten(image)
     let second = flat.flatMap { try? recognize($0) }
     if let second {
-      result.qrPayloads = second.qr
+      result.qrPayloads += second.qr.filter { !result.qrPayloads.contains($0) }
       result.flatTextLines = second.lines.map(\.text)
     }
 
     // Vision misses dense CCCD QRs on small photos because each module is only 2-3 px.
     let longEdge = max(image.width, image.height)
-    if result.qrPayloads.isEmpty, longEdge >= 320, longEdge < 1800,
+    if !result.qrPayloads.contains(where: isCccdQr), longEdge >= 320, longEdge < 1800,
        let upscaled = redraw(image, longEdge: min(3072, longEdge * 3)) {
-      result.qrPayloads = (try? recognizeQr(upscaled)) ?? []
+      let enlarged = (try? recognizeQr(upscaled)) ?? []
+      result.qrPayloads += enlarged.filter { !result.qrPayloads.contains($0) }
     }
 
-    if result.qrPayloads.isEmpty, let mrzReader {
+    if !result.qrPayloads.contains(where: isCccdQr), let mrzReader {
       if let flat, let second {
         result.mrzLines = readMrz(flat, lines: second.lines, reader: mrzReader)
       }
@@ -59,6 +60,13 @@ enum DocumentImageReader {
       }
     }
     return result
+  }
+
+  /// Any other QR in the photo (a boarding pass, a link) must not stop the search for the document.
+  private static func isCccdQr(_ payload: String) -> Bool {
+    let fields = payload.split(separator: "|", omittingEmptySubsequences: false)
+    let number = fields.first?.filter { !$0.isWhitespace } ?? ""
+    return fields.count >= 7 && number.count == 12 && number.allSatisfy(\.isNumber)
   }
 
   // MARK: - Vision

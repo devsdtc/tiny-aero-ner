@@ -361,3 +361,104 @@ test('parses 500-row workbook well under 50ms', () => {
   assert.equal(res.passengers.length, 500);
   assert.ok(dt < 100, `Expected <100ms for 500 rows, got ${dt.toFixed(1)}ms`);
 });
+
+test('a passport column is read when the CCCD cell is empty, and odd numbers are kept', async () => {
+  const bytes = sheetOf([
+    ['Họ và tên', 'Hạn hộ chiếu', 'Số CCCD', 'Số hộ chiếu'],
+    ['Nguyễn Văn An', '01/01/2030', '001095123456', ''],
+    ['Trần Thị Bình', '01/01/2030', '', 'K1234567E'],
+    ['Lê Văn Chi', '', '', '12345678'],
+  ]);
+  const { passengers } = await readPassengersFromXlsx(bytes, OPTS);
+  assert.deepEqual(
+    passengers.map((p) => [p.documentCode, p.documentType, p.status]),
+    [
+      ['001095123456', 'CCCD', 'accepted'],
+      ['K1234567E', 'PASSPORT', 'review'],
+      ['12345678', 'PASSPORT', 'review'],
+    ]
+  );
+});
+
+test('a row with data but no name is returned, an empty one is not', async () => {
+  const bytes = sheetOf([
+    ['Họ và tên', 'Ngày sinh', 'CCCD'],
+    ['', '15/03/1995', '001095123456'],
+    ['', '', ''],
+  ]);
+  const { passengers } = await readPassengersFromXlsx(bytes, OPTS);
+  assert.equal(passengers.length, 1);
+  assert.equal(passengers[0].status, 'review');
+  assert.deepEqual(passengers[0].reasons, ['MISSING_NAME']);
+});
+
+test('a two-digit year and an unreadable flight date are left for review', async () => {
+  const bytes = sheetOf([
+    ['Họ và tên', 'Ngày sinh'],
+    ['Nguyễn Văn An', '01/02/05'],
+    ['Trần Thị Bình', '01/02/1985'],
+  ]);
+  const { passengers } = await readPassengersFromXlsx(bytes, OPTS);
+  assert.deepEqual(passengers[0].reasons, ['TWO_DIGIT_YEAR']);
+  assert.deepEqual(passengers[1].reasons, []);
+  const late = await readPassengersFromXlsx(bytes, {
+    ...OPTS,
+    flightDate: '31/12/2027',
+  });
+  assert.deepEqual(late.passengers[1].reasons, ['INVALID_FLIGHT_DATE']);
+});
+
+test('hostile files are read in a blink', async () => {
+  const hostile = (sheet, shared) =>
+    zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>'
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'
+      ),
+      'xl/worksheets/sheet1.xml': strToU8(sheet),
+      'xl/sharedStrings.xml': strToU8(shared),
+    });
+  const started = Date.now();
+  for (const bytes of [
+    hostile(
+      '<sheetData><row r="1"><c r="AZZZZZ1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>',
+      '<sst/>'
+    ),
+    hostile('<sheetData/>', '<si>'.repeat(80_000)),
+    hostile('<row>'.repeat(80_000), '<sst/>'),
+    hostile(`<sheetData><row>${'<c>'.repeat(80_000)}</row></sheetData>`, ''),
+    hostile('<sheetData/>', `<si>${'<rPh>'.repeat(80_000)}</si>`),
+  ]) {
+    await readPassengersFromXlsx(bytes, OPTS);
+  }
+  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});
+
+function sheetOf(rows) {
+  return buildXlsx({ sheets: [{ name: 'S', rows }] });
+}
+
+test('a header about validity keeps its numbers, and a placeholder does not hide the next column', async () => {
+  const bytes = sheetOf([
+    ['Họ và tên', 'Số CCCD (còn hạn)', 'Hộ chiếu (còn hạn 6 tháng)'],
+    ['Nguyễn Văn An', '001095123456', ''],
+    ['Trần Thị Bình', 'Không có', 'C1234567'],
+    ['', '-', 'C7654321'],
+  ]);
+  const { passengers } = await readPassengersFromXlsx(bytes, OPTS);
+  assert.deepEqual(
+    passengers.map((p) => p.documentCode),
+    ['001095123456', 'C1234567', 'C7654321']
+  );
+});
+
+test('a zero in the first document column does not hide the passport', async () => {
+  const bytes = sheetOf([
+    ['Họ và tên', 'CCCD', 'Hộ chiếu'],
+    ['Nguyễn Văn An', '0', 'C1234567'],
+  ]);
+  const { passengers } = await readPassengersFromXlsx(bytes, OPTS);
+  assert.equal(passengers[0].documentCode, 'C1234567');
+});

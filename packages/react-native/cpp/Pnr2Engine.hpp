@@ -19,7 +19,12 @@ namespace margelo::nitro::datacomvn_tinyaeroner {
 class Pnr2Engine final {
 public:
   static constexpr const char* KERNEL_VERSION = "hiersepcnn-crf-pnr2-v2";
-  static constexpr size_t MAX_SEQ_TOKENS = 512;
+  // The network is convolutional, so it reads a whole list at once; this only bounds time and memory
+  // (about 1,000 passengers).
+  static constexpr size_t MAX_SEQ_TOKENS = 16384;
+  // A name further than this from a date or number can be its owner only in a column layout.
+  static constexpr int32_t LINK_NEAR_TOKENS = 64;
+  static constexpr int32_t LINK_ORDINAL_SLACK = 4;
   static constexpr size_t NUM_BIO_LABELS = 13;
   static constexpr size_t DIM = 64;
   static constexpr size_t CHAR_DIM = 26;

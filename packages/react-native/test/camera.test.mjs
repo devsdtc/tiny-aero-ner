@@ -63,3 +63,12 @@ test('camera texts follow the language of the app', () => {
   assert.notEqual(vi.submit, en.submit);
   assert.deepEqual(Object.keys(en), Object.keys(vi));
 });
+
+test('photos given to the screen and removed there are deleted after submit', () => {
+  const { session, deleted } = setup();
+  session.addFile('new');
+  session.handOver(['kept', 'new']);
+  ['kept', 'replaced'].forEach((uri) => session.addFile(uri));
+  session.close();
+  assert.deepEqual(deleted, ['replaced']);
+});

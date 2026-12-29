@@ -22,7 +22,6 @@ namespace NativeParser {
 
 namespace {
 
-constexpr size_t MAX_CHUNK_TOKENS = 256;
 constexpr size_t HARD_MAX_TOKENS = Pnr2Engine::MAX_SEQ_TOKENS;
 constexpr float TAU_BIO_ACCEPT = 0.72f;
 constexpr float TAU_TITLE_ATTR = 0.80f;
@@ -686,10 +685,6 @@ void addUnique(std::vector<std::string>& v, const std::string& s) {
   if (std::find(v.begin(), v.end(), s) == v.end()) v.push_back(s);
 }
 
-void shiftField(Field& f, int32_t off) {
-  if (f.hasSpan) { f.spanStart += off; f.spanEnd += off; }
-}
-
 // Pure greedy 1-to-1 bipartite assignment directly on Head 3 `Biaffine` probs!
 struct AssignPair {
   size_t ci = 0;
@@ -1003,6 +998,23 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
     if (!columnPaste) return;
     for (const size_t i : crossLine) addUnique(reasonsOf(drafts[i]), "COLUMN_PASTE_REVIEW");
   };
+  // A date or number on a line that names someone belongs to them. Paired with a name on another line,
+  // it may well be a neighbour's.
+  auto flagLeftLine = [&](auto&& linkedSpan, auto&& reasonsOf) {
+    for (size_t i = 0; i < names.size(); ++i) {
+      const Pnr2Engine::NeuralSpan* attr = linkedSpan(drafts[i]);
+      if (attr == nullptr) continue;
+      const int32_t line = lineOf(attr->tStart);
+      if (line == lineOf(names[i].span.tStart)) continue;
+      if (std::any_of(names.begin(), names.end(), [&](const auto& n) { return lineOf(n.span.tStart) == line; })) {
+        addUnique(reasonsOf(drafts[i]), "COLUMN_PASTE_REVIEW");
+      }
+    }
+  };
+  flagLeftLine([](const Draft& d) { return d.hasDob ? &d.dob.span : nullptr; },
+               [](Draft& d) -> auto& { return d.dob.parsed.reasons; });
+  flagLeftLine([](const Draft& d) { return d.hasDoc ? &d.doc.span : nullptr; },
+               [](Draft& d) -> auto& { return d.doc.parsed.reasons; });
   flagColumnPaste([](const Draft& d) { return d.hasDob ? &d.dob.span : nullptr; },
                   [](Draft& d) -> auto& { return d.dob.parsed.reasons; });
   flagColumnPaste([](const Draft& d) { return d.hasDoc ? &d.doc.span : nullptr; },
@@ -1272,79 +1284,6 @@ std::string serializeResultJson(const ChunkResult& res, double totalMs) {
   return out;
 }
 
-// Split raw UTF-8 text on line boundaries using real `Tokenizer::tokenize()` counts (<= 512 tokens)
-struct TextChunk {
-  std::string text;
-  int32_t utf16Offset = 0;
-};
-
-int32_t countUtf16Units(const std::string& s, size_t startByte, size_t endByte) noexcept {
-  int32_t units = 0;
-  size_t pos = startByte;
-  while (pos < endByte && pos < s.size()) {
-    const uint32_t cp = Tokenizer::nextUtf8(s, pos);
-    units += cp > 0xFFFFU ? 2 : 1;
-  }
-  return units;
-}
-
-std::vector<TextChunk> splitIntoChunks(const std::string& raw, const std::string& todayIso) {
-  std::vector<TextChunk> chunks;
-  std::vector<std::pair<size_t, size_t>> lines; // [startByte, endByte) including newline
-  size_t pos = 0;
-  while (pos < raw.size()) {
-    const size_t start = pos;
-    while (pos < raw.size() && raw[pos] != '\n') pos++;
-    if (pos < raw.size() && raw[pos] == '\n') pos++;
-    lines.emplace_back(start, pos);
-  }
-
-  size_t curStart = 0, curEnd = 0, curToks = 0;
-  int32_t curU16 = 0, runningU16 = 0;
-
-  auto flush = [&](size_t s, size_t e, int32_t u16Off) {
-    if (e <= s) return;
-    const std::string slice = raw.substr(s, e - s);
-    if (trimAscii(slice).empty()) return;
-    const auto tk = Tokenizer::tokenize(slice);
-    if (tk.tokens.size() <= HARD_MAX_TOKENS) {
-      chunks.push_back({slice, u16Off});
-      return;
-    }
-    // Single line > 512 tokens -> split cleanly at token boundaries
-    int32_t segStartU16 = 0;
-    for (size_t i = MAX_CHUNK_TOKENS; i < tk.tokens.size(); i += MAX_CHUNK_TOKENS) {
-      const int32_t segEndU16 = tk.tokens[i].start;
-      const std::string part = sliceByUtf16(slice, segStartU16, segEndU16);
-      if (!trimAscii(part).empty()) chunks.push_back({part, u16Off + segStartU16});
-      segStartU16 = segEndU16;
-    }
-    const std::string tail = sliceByUtf16(slice, segStartU16, countUtf16Units(slice, 0, slice.size()));
-    if (!trimAscii(tail).empty()) chunks.push_back({tail, u16Off + segStartU16});
-  };
-
-  for (const auto& [ls, le] : lines) {
-    const std::string ln = raw.substr(ls, le - ls);
-    size_t lineToks = 1;
-    if (!trimAscii(ln).empty()) {
-      const auto lineDoc = Tokenizer::tokenize(ln);
-      lineToks += lineDoc.tokens.size() + findCompactDates(lineDoc.tokens, todayIso).size() * COMPACT_DATE_EXTRA_TOKENS;
-    }
-    const int32_t lineU16 = countUtf16Units(raw, ls, le);
-    if (curToks > 0 && curToks + lineToks > MAX_CHUNK_TOKENS) {
-      flush(curStart, curEnd, curU16);
-      curStart = ls;
-      curU16 = runningU16;
-      curToks = 0;
-    }
-    curEnd = le;
-    curToks += lineToks;
-    runningU16 += lineU16;
-  }
-  flush(curStart, curEnd, curU16);
-  return chunks;
-}
-
 } // namespace
 
 std::string parseToJson(Pnr2Engine& engine,
@@ -1359,9 +1298,9 @@ std::string parseToJson(Pnr2Engine& engine,
   const std::string today = (!todayIso.empty() && parseIsoYmd(todayIso, tmpY, tmpM, tmpD))
                                 ? todayIso
                                 : getDefaultTodayIso();
-  const std::string flight = (!flightDateIso.empty() && parseIsoYmd(flightDateIso, tmpY, tmpM, tmpD))
-                                 ? flightDateIso
-                                 : today;
+  const bool validFlight = !flightDateIso.empty() && parseIsoYmd(flightDateIso, tmpY, tmpM, tmpD);
+  const bool invalidFlightDate = !flightDateIso.empty() && !validFlight;
+  const std::string flight = validFlight ? flightDateIso : today;
 
   if (trimAscii(rawText).empty()) {
     ChunkResult empty;
@@ -1369,40 +1308,26 @@ std::string parseToJson(Pnr2Engine& engine,
     return serializeResultJson(empty, std::chrono::duration<double, std::milli>(t1 - t0).count());
   }
 
-  const auto chunks = splitIntoChunks(rawText, today);
-  ChunkResult merged;
-  for (const auto& ch : chunks) {
-    bool ok = false;
-    std::string err;
-    ChunkResult sub = parseSingleChunk(engine, ch.text, flight, today, ok, err);
-    if (!ok) return Pnr2Engine::makeErrorJson(err);
-    for (auto& p : sub.passengers) {
-      shiftField(p.fullName, ch.utf16Offset);
-      shiftField(p.surname, ch.utf16Offset);
-      shiftField(p.givenName, ch.utf16Offset);
-      shiftField(p.gender, ch.utf16Offset);
-      shiftField(p.type, ch.utf16Offset);
-      shiftField(p.birthday, ch.utf16Offset);
-      shiftField(p.documentType, ch.utf16Offset);
-      shiftField(p.documentCode, ch.utf16Offset);
-      p.sourceStart += ch.utf16Offset;
-      p.sourceEnd += ch.utf16Offset;
-      merged.passengers.push_back(std::move(p));
+  bool ok = false;
+  std::string err;
+  ChunkResult result = parseSingleChunk(engine, rawText, flight, today, ok, err);
+  if (!ok) return Pnr2Engine::makeErrorJson(err);
+  if (invalidFlightDate) {
+    for (auto& p : result.passengers) {
+      if (p.type.status == "missing") continue;
+      p.type.status = "review";
+      addUnique(p.type.reasons, "INVALID_FLIGHT_DATE");
+      addUnique(p.warnings, "INVALID_FLIGHT_DATE");
+      p.needsReview = true;
+      result.warnings.insert("INVALID_FLIGHT_DATE");
     }
-    for (auto& u : sub.unassigned) {
-      u.start += ch.utf16Offset;
-      u.end += ch.utf16Offset;
-      merged.unassigned.push_back(std::move(u));
-    }
-    merged.warnings.insert(sub.warnings.begin(), sub.warnings.end());
   }
-  std::sort(merged.passengers.begin(), merged.passengers.end(),
-            [](const Passenger& a, const Passenger& b) {
-              return a.sourceStart != b.sourceStart ? a.sourceStart < b.sourceStart : a.sourceEnd < b.sourceEnd;
-            });
+  std::sort(result.passengers.begin(), result.passengers.end(), [](const Passenger& a, const Passenger& b) {
+    return a.sourceStart != b.sourceStart ? a.sourceStart < b.sourceStart : a.sourceEnd < b.sourceEnd;
+  });
 
   const auto t1 = std::chrono::steady_clock::now();
-  return serializeResultJson(merged, std::chrono::duration<double, std::milli>(t1 - t0).count());
+  return serializeResultJson(result, std::chrono::duration<double, std::milli>(t1 - t0).count());
 }
 
 } // namespace NativeParser

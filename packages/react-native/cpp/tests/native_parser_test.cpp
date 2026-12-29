@@ -268,6 +268,223 @@ int main(int argc, char** argv) {
           "Expected review without the flag: " + cued);
   }
 
-  std::cout << "[PASS] native_parser_test (14/14 regression checks)\n";
+  // 15. Long lists: every passenger keeps their own birthday and document
+  {
+    const char* family[] = {"NGUYEN", "TRAN", "LE", "PHAM", "HOANG", "VU", "DANG", "BUI", "DO", "NGO"};
+    const char* given[] = {"AN", "BINH", "CHI", "DUNG", "HA", "KHANH", "LINH", "MINH", "NAM", "PHUONG", "QUAN"};
+    const auto two = [](int v) { return (v < 10 ? "0" : "") + std::to_string(v); };
+    for (int format = 0; format < 7; format++) {
+      for (int size : {10, 12, 25, 60}) {
+        // Header lines move the window boundaries to different places in the list.
+        std::string list;
+        for (int i = 0; i < size % 7; i++) list += "Danh sach khach\n";
+        std::vector<std::pair<std::string, std::string>> expected;
+        for (int i = 0; i < size; i++) {
+          const std::string name = std::string(family[i % 10]) + " VAN " + given[i % 11];
+          const std::string day = two(1 + i % 28), month = two(1 + i % 12), year = std::to_string(1960 + i % 40);
+          const std::string dob = day + "/" + month + "/" + year;
+          const std::string doc = "0010" + year.substr(2) + std::to_string(100000 + i * 137);
+          expected.emplace_back(year + "-" + month + "-" + day, doc);
+          const std::string n = std::to_string(i + 1);
+          switch (format) {
+            case 0: list += name + " " + dob + " CCCD " + doc + "\n"; break;
+            case 1: list += name + "\n" + dob + "\n" + doc + "\n\n"; break;
+            case 2: list += n + ". " + name + "\n" + dob + "\nCCCD " + doc + "\n"; break;
+            case 3: list += name + "\nNgày sinh: " + dob + "\nSố CCCD: " + doc + "\nGiới tính: Nam\n\n"; break;
+            case 4: list += name + " " + dob + " " + doc + ", "; break;
+            case 5: list += doc + "\n" + name + "\n" + dob + "\n\n"; break;
+            default: list += "Hành khách " + n + ": " + name + "\r\nsinh " + dob + "\r\ncccd " + doc + "\r\n"; break;
+          }
+        }
+        const std::string json = NativeParser::parseToJson(engine, list, "2026-08-20", "2026-01-10");
+        const std::string label = "format " + std::to_string(format) + " size " + std::to_string(size);
+        std::vector<size_t> starts;
+        for (size_t p = json.find("\"fields\":{"); p != std::string::npos; p = json.find("\"fields\":{", p + 1)) {
+          starts.push_back(p);
+        }
+        CHECK(static_cast<int>(starts.size()) == size,
+              label + ": " + std::to_string(starts.size()) + " passengers " + json);
+        starts.push_back(json.size());
+        for (int i = 0; i < size; i++) {
+          const std::string one = json.substr(starts[i], starts[i + 1] - starts[i]);
+          // Some layouts the model reads only partly, but an accepted value is never another passenger's.
+          const bool complete = format == 0 || format == 2 || format == 3 || format == 6;
+          const std::pair<const char*, const std::string*> checks[] = {{"\"birthday\":{", &expected[i].first},
+                                                                       {"\"documentCode\":{", &expected[i].second}};
+          for (const auto& [key, value] : checks) {
+            const size_t at = one.find(key);
+            const std::string field = one.substr(at, one.find('}', at) - at);
+            const bool own = field.find("\"value\":\"" + *value + "\"") != std::string::npos;
+            const bool accepted = field.find("\"status\":\"accepted\"") != std::string::npos;
+            CHECK(own || (!complete && !accepted),
+                  label + " passenger " + std::to_string(i + 1) + " " + field);
+          }
+        }
+      }
+    }
+  }
+
+  // 16. Lists in blocks (several names, then their dates, then their numbers): no one gets another's data
+  {
+    const char* family[] = {"NGUYEN", "TRAN", "LE", "PHAM", "HOANG", "VU", "DANG", "BUI", "DO", "NGO"};
+    const char* given[] = {"AN", "BINH", "CHI", "DUNG", "HA", "KHANH", "LINH", "MINH", "NAM", "PHUONG", "QUAN"};
+    const auto two = [](int v) { return (v < 10 ? "0" : "") + std::to_string(v); };
+    for (int block : {2, 4, 1000}) {
+      for (int size : {16, 20, 32, 48}) {
+        std::string list;
+        std::vector<std::pair<std::string, std::string>> expected;
+        for (int first = 0; first < size; first += block) {
+          std::string names, dates, numbers;
+          for (int i = first; i < std::min(size, first + block); i++) {
+            const std::string day = two(1 + i % 28), month = two(1 + i % 12), year = std::to_string(1960 + i % 40);
+            const std::string doc = "0010" + year.substr(2) + std::to_string(100000 + i * 137);
+            expected.emplace_back(year + "-" + month + "-" + day, doc);
+            names += std::string(family[i % 10]) + " VAN " + given[i % 11] + "\n";
+            dates += day + "/" + month + "/" + year + "\n";
+            numbers += doc + "\n";
+          }
+          list += names + dates + numbers + "\n";
+        }
+        const std::string json = NativeParser::parseToJson(engine, list, "2026-08-20", "2026-01-10");
+        const std::string label = "blocks of " + std::to_string(block) + " size " + std::to_string(size);
+        std::vector<size_t> starts;
+        for (size_t p = json.find("\"fields\":{"); p != std::string::npos; p = json.find("\"fields\":{", p + 1)) {
+          starts.push_back(p);
+        }
+        CHECK(static_cast<int>(starts.size()) == size, label + ": " + std::to_string(starts.size()) + " passengers");
+        starts.push_back(json.size());
+        for (int i = 0; i < size; i++) {
+          const std::string one = json.substr(starts[i], starts[i + 1] - starts[i]);
+          const std::pair<const char*, const std::string*> checks[] = {{"\"birthday\":{", &expected[i].first},
+                                                                       {"\"documentCode\":{", &expected[i].second}};
+          for (const auto& [key, value] : checks) {
+            const size_t at = one.find(key);
+            const std::string field = one.substr(at, one.find('}', at) - at);
+            CHECK(field.find("\"value\":\"" + *value + "\"") != std::string::npos ||
+                      field.find("\"status\":\"accepted\"") == std::string::npos,
+                  label + " passenger " + std::to_string(i + 1) + " " + field);
+          }
+        }
+      }
+    }
+  }
+
+  // 17. One passenger without a birthday or a number must not shift everyone behind them
+  {
+    const char* family[] = {"NGUYEN", "TRAN", "LE", "PHAM", "HOANG", "VU", "DANG", "BUI", "DO", "NGO"};
+    const char* given[] = {"AN", "BINH", "CHI", "DUNG", "HA", "KHANH", "LINH", "MINH", "NAM", "PHUONG", "QUAN"};
+    const auto two = [](int v) { return (v < 10 ? "0" : "") + std::to_string(v); };
+    for (int format = 0; format < 4; format++) {
+      for (int size : {20, 40, 60}) {
+        for (int gap : {0, 1}) {  // the third passenger lacks the birthday, or the number
+          std::string list;
+          std::vector<std::pair<std::string, std::string>> expected;
+          for (int i = 0; i < size; i++) {
+            const std::string name = std::string(family[i % 10]) + " VAN " + given[i % 11];
+            const std::string day = two(1 + i % 28), month = two(1 + i % 12), year = std::to_string(1960 + i % 40);
+            const std::string dob = i == 2 && gap == 0 ? "" : day + "/" + month + "/" + year;
+            const std::string doc =
+                i == 2 && gap == 1 ? "" : "0010" + year.substr(2) + std::to_string(100000 + i * 137);
+            expected.emplace_back(dob.empty() ? "" : year + "-" + month + "-" + day, doc);
+            const std::string cccd = doc.empty() ? "" : " CCCD " + doc;
+            const std::string spaced = dob.empty() ? "" : " " + dob;
+            switch (format) {
+              case 0: list += name + spaced + cccd + "\n"; break;
+              case 1: list += std::to_string(i + 1) + ". " + name + spaced + cccd + "\n"; break;
+              case 2: list += name + spaced + cccd + ", "; break;
+              default:
+                list += "Họ tên: " + name + "\n" + (dob.empty() ? "" : "Ngày sinh: " + dob + "\n") +
+                        (doc.empty() ? "" : "CCCD: " + doc + "\n") + "\n";
+            }
+          }
+          const std::string json = NativeParser::parseToJson(engine, list, "2026-08-20", "2026-01-10");
+          const std::string label =
+              "gap " + std::to_string(gap) + " format " + std::to_string(format) + " size " + std::to_string(size);
+          std::vector<size_t> starts;
+          for (size_t p = json.find("\"fields\":{"); p != std::string::npos; p = json.find("\"fields\":{", p + 1)) {
+            starts.push_back(p);
+          }
+          CHECK(static_cast<int>(starts.size()) == size, label + ": " + std::to_string(starts.size()) + " passengers");
+          starts.push_back(json.size());
+          int right = 0;
+          for (int i = 0; i < size; i++) {
+            const std::string one = json.substr(starts[i], starts[i + 1] - starts[i]);
+            const std::pair<const char*, const std::string*> checks[] = {{"\"birthday\":{", &expected[i].first},
+                                                                         {"\"documentCode\":{", &expected[i].second}};
+            for (const auto& [key, value] : checks) {
+              const size_t at = one.find(key);
+              const std::string field = one.substr(at, one.find('}', at) - at);
+              const bool own = !value->empty() && field.find("\"value\":\"" + *value + "\"") != std::string::npos;
+              const bool accepted = field.find("\"status\":\"accepted\"") != std::string::npos;
+              if (accepted) CHECK(own, label + " passenger " + std::to_string(i + 1) + " " + field);
+              right += own && accepted;
+            }
+          }
+          // A comma list is read with many reviews by this model; there only the wrong accepts are checked.
+          CHECK(format == 2 || right >= (2 * size - 1) * 9 / 10, label + ": only " + std::to_string(right) + " accepted");
+        }
+      }
+    }
+  }
+
+  // 18. Number and date written before the name: they belong to the name on their own line
+  {
+    const char* family[] = {"NGUYEN", "TRAN", "LE", "PHAM", "HOANG", "VU", "DANG", "BUI", "DO", "NGO"};
+    const char* given[] = {"AN", "BINH", "CHI", "DUNG", "HA", "KHANH", "LINH", "MINH", "NAM", "PHUONG", "QUAN"};
+    const auto two = [](int v) { return (v < 10 ? "0" : "") + std::to_string(v); };
+    for (const char* sep : {" ", " - ", "\t"}) {
+      for (int size : {8, 20}) {
+        for (bool gap : {false, true}) {  // the first passenger has no birthday
+          std::string list;
+          std::vector<std::pair<std::string, std::string>> expected;
+          for (int i = 0; i < size; i++) {
+            const std::string name = std::string(family[i % 10]) + " VAN " + given[i % 11];
+            const std::string day = two(1 + i % 28), month = two(1 + i % 12), year = std::to_string(1960 + i % 40);
+            const std::string doc = "0010" + year.substr(2) + std::to_string(100000 + i * 137);
+            const bool noDob = gap && i == 0;
+            expected.emplace_back(noDob ? "-" : year + "-" + month + "-" + day, doc);
+            list += doc + sep + (noDob ? "" : day + "/" + month + "/" + year + sep) + name + "\n";
+          }
+          const std::string json = NativeParser::parseToJson(engine, list, "2026-08-20", "2026-01-10");
+          const std::string label = std::string("leading data, sep '") + sep + "' size " + std::to_string(size);
+          std::vector<size_t> starts;
+          for (size_t p = json.find("\"fields\":{"); p != std::string::npos; p = json.find("\"fields\":{", p + 1)) {
+            starts.push_back(p);
+          }
+          CHECK(static_cast<int>(starts.size()) == size, label + ": " + std::to_string(starts.size()) + " passengers");
+          starts.push_back(json.size());
+          for (int i = 0; i < size; i++) {
+            const std::string one = json.substr(starts[i], starts[i + 1] - starts[i]);
+            const std::pair<const char*, const std::string*> checks[] = {{"\"birthday\":{", &expected[i].first},
+                                                                         {"\"documentCode\":{", &expected[i].second}};
+            for (const auto& [key, value] : checks) {
+              const size_t at = one.find(key);
+              const std::string field = one.substr(at, one.find('}', at) - at);
+              CHECK(field.find("\"value\":\"" + *value + "\"") != std::string::npos ||
+                        field.find("\"status\":\"accepted\"") == std::string::npos,
+                    label + " passenger " + std::to_string(i + 1) + " " + field);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 19. Data left over is still reported
+  {
+    const std::string json = NativeParser::parseToJson(
+        engine, "NGUYEN VAN AN 15/03/1990 CCCD 001090123456\nLiên hệ: 0901234567 sinh 01/02/1980", "2026-08-20",
+        "2026-01-10");
+    CHECK(json.find("UNASSIGNED_TOKENS_DROPPED") != std::string::npos, "Expected the warning: " + json);
+  }
+
+  // 20. A flight date that cannot be read is reported and leaves the passenger type for review
+  {
+    const std::string json =
+        NativeParser::parseToJson(engine, "BE LE VAN AN 15/03/2025", "31/12/2027", "2026-01-10");
+    CHECK(json.find("INVALID_FLIGHT_DATE") != std::string::npos, "Expected INVALID_FLIGHT_DATE: " + json);
+  }
+
+  std::cout << "[PASS] native_parser_test (20/20 regression checks)\n";
   return 0;
 }

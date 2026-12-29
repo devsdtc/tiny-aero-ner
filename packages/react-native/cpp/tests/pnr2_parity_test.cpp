@@ -248,7 +248,7 @@ int runEdgeAndFuzzTests(const std::vector<uint8_t>& validModelBytes) {
     // '’' (U+2019): base=39
     CHECK((Pnr2Engine::lookupCharFactor(0x2019) & 63U) == 39, "right single quote mismatch");
 
-    // 512 tokens accepted, 513 tokens rejected cleanly
+    // The token limit is accepted, one more is rejected cleanly
     std::vector<Pnr2Engine::TokenInput> maxToks(Pnr2Engine::MAX_SEQ_TOKENS);
     for (size_t i = 0; i < maxToks.size(); ++i) {
       maxToks[i].clean = "An";
@@ -257,13 +257,13 @@ int runEdgeAndFuzzTests(const std::vector<uint8_t>& validModelBytes) {
     }
     Pnr2Engine::Prediction pred512;
     std::string err512;
-    CHECK(eng.inferTokens(maxToks, pred512, err512), "512 tokens must succeed");
-    CHECK(pred512.bioIds.size() == 512, "512 bioIds returned");
+    CHECK(eng.inferTokens(maxToks, pred512, err512), "MAX_SEQ_TOKENS tokens must succeed");
+    CHECK(pred512.bioIds.size() == Pnr2Engine::MAX_SEQ_TOKENS, "One bioId per token");
 
-    maxToks.push_back(maxToks.back()); // 513 tokens
+    maxToks.push_back(maxToks.back()); // one too many
     Pnr2Engine::Prediction pred513;
     std::string err513;
-    CHECK(!eng.inferTokens(maxToks, pred513, err513), "513 tokens must be rejected");
+    CHECK(!eng.inferTokens(maxToks, pred513, err513), "MAX_SEQ_TOKENS + 1 must be rejected");
     CHECK(!err513.empty(), "513 rejection must provide error message");
 
     // Also verify > 512 via inferJson

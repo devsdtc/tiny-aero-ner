@@ -4,6 +4,32 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-29
+
+### Fixed
+
+- **Passenger lists (Text NER):** a passenger could get another one's date of birth or document number as `accepted`. It happened when a long list was cut in two, and in lists where someone has no date or number, or where these are written before the name. The whole text is now read at once, and a date or number is matched with the name on its own line or at its place in the list.
+- **Printed dates (`parseIdDocument`):** impossible issue or expiry dates were reported as dropped but still returned.
+- **Expired cards:** an expiry date read from print now makes the whole result `review` with `MRZ_EXPIRED`, as an MRZ date already did.
+- **Expiry date (`dedupeIdDocumentResults`):** a date verified by the MRZ check digit now replaces one read from print.
+- **Excel:** document numbers in other formats were dropped without a word; only the first document column was read; rows without a name disappeared; an expiry column could be taken as the document or birthday column.
+- **Excel:** a tiny crafted file could freeze the app for seconds. Columns past Excel's last one are ignored.
+- **Invalid `flightDate`** (e.g. `31/12/2027`) was replaced by today silently in Text NER and Excel.
+- **OCR:** a QR code that is not from a CCCD (a boarding pass, a link) stopped the straightening and MRZ reading.
+- **Camera:** photos left by a previous run are now deleted when the app process starts, not when the camera is first used. Photos are cropped and saved one at a time to limit memory.
+
+### Added
+
+- `deleteDocumentPhotos(uris)` from `@datacomvn/tiny-aero-ner/camera`. Submitting also deletes the camera's own photos that were given in `initialPhotos` and then removed or retaken.
+- Excel reasons `DOC_CODE_UNRECOGNIZED`, `TWO_DIGIT_YEAR`, `INVALID_FLIGHT_DATE`, mapping field `extraDocumentCodes`, and `MISSING_NAME` rows (no `fullName`). Text NER reports `INVALID_FLIGHT_DATE` on the passenger type.
+
+### Upgrading from 2.4.0
+
+- Native code changed: rebuild the iOS and Android apps.
+- `parse` now returns an error for text over 16,384 tokens (about 1,000 passengers).
+- Excel rows can now come without `fullName` (`status: 'review'`), and more rows are `review`.
+- After `submit`, do not keep using photos the user removed or replaced: they are deleted.
+
 ## [2.4.0] - 2026-12-29
 
 ### Added

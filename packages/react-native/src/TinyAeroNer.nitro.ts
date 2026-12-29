@@ -36,7 +36,7 @@ export interface TinyAeroNer extends HybridObject<{
 
   /**
    * End-to-end native C++20 extraction:
-   * `rawText` -> C++ Tokenizer -> Chunker (<=512) -> `PNR2` INT8 model
+   * `rawText` -> C++ Tokenizer -> `PNR2` INT8 model
    * -> pure Biaffine assignment -> deterministic calendar/CCCD/age validation
    * -> `ParseResult` JSON string. Zero JS parsing or JS heuristics.
    */

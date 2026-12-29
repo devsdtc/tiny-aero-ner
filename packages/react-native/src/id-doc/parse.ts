@@ -110,8 +110,7 @@ function sanitizePrintedDates(
   birthday: string | undefined,
   todayIso: string
 ): PrintedCardMetadata {
-  let issueDate = meta.issueDate;
-  let expiryDate = meta.expiryDate;
+  let { issueDate, expiryDate, ...rest } = meta;
 
   if (issueDate) {
     if (issueDate > todayIso) {
@@ -130,7 +129,7 @@ function sanitizePrintedDates(
   }
 
   return {
-    ...meta,
+    ...rest,
     ...(issueDate !== undefined ? { issueDate } : {}),
     ...(expiryDate !== undefined ? { expiryDate } : {}),
   };
@@ -405,7 +404,12 @@ function buildPassengerFromQrAndMrz(
     }
   }
 
-  const finalReasons = uniqueReasons([...allReasons, ...extraTypeReasons]);
+  const finalReasons = uniqueReasons([
+    ...allReasons,
+    ...extraTypeReasons,
+    // An expired card is for the user to check, however its date was read.
+    ...(printedExpiryExpired ? (['MRZ_EXPIRED'] as const) : []),
+  ]);
 
   const passengerData: Omit<IdDocPassenger, 'fields'> = {
     fullName,
@@ -559,7 +563,12 @@ function mergeMissingMetadata(
     if (key === 'expiryDate' && !options.allowExpiry) {
       continue;
     }
-    if (wp[key] === undefined && dp[key] !== undefined) {
+    // A date from the MRZ replaces one read from print, also when the card has expired.
+    const verifiedExpiry =
+      key === 'expiryDate' &&
+      wp.fields.expiryDate.reasons.includes('PRINTED_TEXT_FALLBACK') &&
+      !dp.fields.expiryDate.reasons.includes('PRINTED_TEXT_FALLBACK');
+    if ((wp[key] === undefined || verifiedExpiry) && dp[key] !== undefined) {
       mergedData[key] = dp[key];
       updatedFields[key] = dp.fields[key];
     }
@@ -602,6 +611,15 @@ function mergeMissingMetadata(
     }
   }
 
+  // The result says "expired" exactly when the expiry date it keeps does.
+  const expired = (
+    finalFieldsMap.expiryDate as IdDocPassengerFields['expiryDate']
+  ).reasons.includes('MRZ_EXPIRED');
+  const finalReasons = uniqueReasons([
+    ...reasons.filter((r) => r !== 'MRZ_EXPIRED'),
+    ...(expired ? (['MRZ_EXPIRED'] as const) : []),
+  ]);
+
   const mergedIndices = options.overrideIndices ?? [
     ...(winner.sourceIndices ?? []),
     ...options.extraIndices,
@@ -609,12 +627,12 @@ function mergeMissingMetadata(
 
   return {
     ...winner,
-    status: hasReviewReason(reasons) ? 'review' : 'accepted',
+    status: hasReviewReason(finalReasons) ? 'review' : 'accepted',
     passenger: {
       ...typedMerged,
       fields: finalFieldsMap as unknown as IdDocPassengerFields,
     },
-    reasons,
+    reasons: finalReasons,
     ...(mergedIndices.length > 0 ? { sourceIndices: mergedIndices } : {}),
   };
 }
@@ -706,7 +724,14 @@ export function parseIdDocument(
         undefined,
         todayIso
       );
-      const reasons = uniqueReasons([...extraReasons, 'PRINTED_TEXT_FALLBACK']);
+      const expired =
+        sanitizedDates.expiryDate !== undefined &&
+        sanitizedDates.expiryDate < flightDateIso;
+      const reasons = uniqueReasons([
+        ...extraReasons,
+        'PRINTED_TEXT_FALLBACK',
+        ...(expired ? (['MRZ_EXPIRED'] as const) : []),
+      ]);
       const metaData: Omit<IdDocPassenger, 'fields'> = {
         ...(backMeta.nationality !== undefined
           ? { nationality: backMeta.nationality }
@@ -729,7 +754,9 @@ export function parseIdDocument(
         source: 'ocr-text',
         passenger: {
           ...metaData,
-          fields: buildFields(metaData, reasons),
+          fields: buildFields(metaData, reasons, {
+            printedExpiryExpired: expired,
+          }),
         },
         reasons,
       };
@@ -903,7 +930,11 @@ export function dedupeIdDocumentResults(
           ...merged,
           status: 'review',
           passenger: patchedPassenger,
-          reasons: mergedReasons,
+          // Keeps what the merge worked out about the expiry date.
+          reasons: uniqueReasons([
+            ...mergedReasons.filter((r) => r !== 'MRZ_EXPIRED'),
+            ...merged.reasons.filter((r) => r === 'MRZ_EXPIRED'),
+          ]),
         };
       }
 

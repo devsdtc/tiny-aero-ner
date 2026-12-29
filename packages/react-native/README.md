@@ -11,7 +11,7 @@ When running on React Native with Nitro linked, `parse(rawText, flightDate?, tod
 ```text
 rawText (UTF-8/UTF-16, NFD or NFC)
   → Tokenizer.cpp     (100.000% parity with src/normalize.ts + src/tokenize.ts, incl. 132/132 VN NFD→NFC)
-  → Real-token chunker (≤ 512 tokens/chunk, exact UTF-16 offset preservation)
+  → Whole text at once (up to 16,384 tokens, about 1,000 passengers), exact UTF-16 offsets
   → Pnr2Engine.cpp    (dynamic config from PNR2 manifest, 3 or 4 heads: BIO, Title, Link, optional DocType)
   → NativeParser.cpp  (1-to-1 greedy Biaffine assignment + deterministic calendar / CCCD 07/2016 / UTC age math)
   → ParseResult JSON
@@ -52,7 +52,7 @@ if (runner instanceof NitroRunner) {
   const rawJson = runner.parse(
     '1. NGUYEN VAN A MR 15/03/1995 CCCD 001095123456',
     '2026-08-20', // flightDate (YYYY-MM-DD) for exact ADT/CHD/INF age bounds
-    '2026-01-10' // optional today (YYYY-MM-DD); defaults to device date
+    '2026-01-10' // optional today (YYYY-MM-DD); defaults to the current UTC date
   );
 
   const result = JSON.parse(rawJson);
@@ -98,6 +98,7 @@ const result = readPassengersFromXlsx(xlsxBytes, {
 ```
 
 - Zero `xlsx@0.18.5` dependency for untrusted uploads (`~4 KB` gzip `fflate`): supports `sharedStrings`, `inlineStr`, `1900`/`1904` serial dates (incl. Lotus leap-year bug), zip-bomb guards, contact-column denylisting, split `Họ | Đệm | Tên` / `First | Last` column joining, `needs_mapping` fallback, and strict CCCD leading-zero cross-validation.
+- Data is not dropped silently: a row with a birthday or document but no name comes back without `fullName` (`MISSING_NAME`), a number in an unknown format is kept (`DOC_CODE_UNRECOGNIZED`), and a passport column next to the CCCD column is read when the CCCD cell is empty. A two-digit year (`TWO_DIGIT_YEAR`) or an unreadable `flightDate` (`INVALID_FLIGHT_DATE`) leaves the row for review.
 
 ### Document Camera (`@datacomvn/tiny-aero-ner/camera`)
 
@@ -152,8 +153,10 @@ The photos are files of identity documents, kept in the library's own folder in
 the app cache:
 
 - closing the camera deletes every photo taken there that was not submitted;
+- submitting also deletes photos from `initialPhotos` that were removed or retaken;
 - submitted photos stay for this app run and are deleted at the next start, so
-  copy a file if you need it longer. Delete them sooner if your data rules say so.
+  copy a file if you need it longer. To delete them as soon as you have read them,
+  call `deleteDocumentPhotos(uris)` from `@datacomvn/tiny-aero-ner/camera`.
 
 ### OS-Native OCR & QR (Apple Vision / Android ML Kit Unbundled)
 
@@ -178,13 +181,15 @@ const scan = await openDocumentScanner({ pageLimit: 2 });
 if (scan.status === 'ok') {
   const scanned = await scanDocuments(scan.uris);
 }
+// The scan screen's files are not managed by this library: delete them when your data rules require it.
 // 'cancelled': the user closed it. 'unavailable': iOS, or no Google Play Services; use your camera picker.
 ```
 
-- **Tilted and small photos:** when the first pass finds no QR, the document is straightened, enlarged and read again. iOS corrects perspective with Vision + Core Image. Android rotates, crops and enlarges along the text lines, because ML Kit cannot find a document in an existing photo; use `openDocumentScanner()` for new photos.
+- **Tilted and small photos:** when the first pass finds no CCCD QR, the document is straightened, enlarged and read again. iOS corrects perspective with Vision + Core Image. Android rotates, crops and enlarges along the text lines, because ML Kit cannot find a document in an existing photo; use `openDocumentScanner()` for new photos.
 - **MRZ line model:** MRZ rows are read a second time by the FastMRZ model (Apache-2.0, converted to INT8, `~0.6 MB`, see `THIRD_PARTY_NOTICES.md`) in this library's own C++, without ONNX Runtime. It only supplies text: check digits, printed name/number checks and `accepted`/`review` do not change. On simulated images of fake documents, correct MRZ reads went from `119` to `144` (Vision on macOS) and from `71` to `143` (ML Kit on an Android 17 emulator) of 144 normal photos, and from `50` to `102` and `12` to `93` of 120 hard ones, with 0 wrong `accepted`. Not measured on phones or real cards yet.
 - **Minimal binary footprint:** JS wrapper is **`~1.1 KB` gzip**, iOS uses built-in Apple Vision (**`~0 KB` model**), and Android uses **ML Kit Unbundled Play Services** (**`~0.46 MB`** for OCR + QR; no bundled ML Kit models), plus the client for Google's scan screen (about `0.3 MB` according to Google). The MRZ model adds `~0.6 MB` on both.
 - **Pure-TS QR/MRZ + printed-text fallback parser (`parseIdDocument`, `dedupeIdDocumentResults`):** exported from both the main entrypoint and `@datacomvn/tiny-aero-ner/id-doc` (OTA-safe). Handles CCCD chip (2021) QR (`issueDate` from slot `[6]`), Thẻ Căn cước (2024) QR (`>= 7` fields, never leaks extra fields), ICAO 9303 MRZ TD1 (VNM 12-digit CCCD only; split-fragment joining, `<+` filler drift, `1DVNM` repair always `review`) & TD3 (`7/3/1` check digits, single-char repair always `review`, mandatory OCR name & printed passport-number cross-check), legacy 9-digit CMND rejection (`CMND_NO_LONGER_VALID`), and a Vietnamese CCCD/Căn cước printed-text fallback (`source: 'ocr-text'`, always `status: 'review'` / `PRINTED_TEXT_FALLBACK`). Optional printed fields (`placeOfOrigin`, `issuePlace`, printed `issueDate`/`expiryDate`) **keep field-level `status: 'review'`** even when enriching a verified QR/MRZ card.
+- **Expired cards:** a card whose expiry date (MRZ or printed) is before the flight date is `status: 'review'` with reason `MRZ_EXPIRED`, so the user checks it.
 - **Android emulators need a Play Store image:** without the Play Store, Play Services cannot download the ML Kit models and `getOcrStatus()` stays at `MODEL_NOT_READY`.
 - **Privacy:** everything runs on the device, no ONNX/TFLite runtime, never feeds raw ID OCR into `model.pnr2`, never logs QR payloads/MRZ/PII. Note: `placeOfOrigin` (`Quê quán`) and `issuePlace` (`Nơi cấp`) are newly returned to callers when requested; residential address (`Nơi thường trú`) is still never returned.
 - **LBA integration note:** Pass the raw URI straight from `expo-image-picker` into `scanDocument(uri)` / `scanDocuments(uris)` — do not pre-convert every HEIC image in JS.
@@ -220,7 +225,7 @@ yarn example ios       # or: yarn example android
 `@datacomvn/tiny-aero-ner` ships as **one unified npm package** (Text NER C++20 + built-in `.xlsx` Excel import + OS-native Vision / ML Kit unbundled OCR & QR + pure-TS QR/MRZ parser) with **swappable `.pnr2` model binaries** instead of fragile npm prerelease tags like `^1.0.0-extend` (which break standard SemVer resolution because `1.0.0-extend < 1.0.0`).
 
 - **`1.x.x` (published `1.0.0`):** Text NER pipeline with swappable `.pnr2` models (`v1` passenger-only today, `v1-extend` adding contact + VAT invoice extraction later).
-- **`2.x.x` (current `2.4.0`):** Single unified package adding built-in `.xlsx` Excel import (`readPassengersFromXlsx`) and OS-native OCR/QR (`scanDocument` / `scanDocuments`, unbundled Play Services `~0.46 MB` Android / `~0 KB` iOS, document straightening, `~0.6 MB` MRZ line model).
+- **`2.x.x` (current `2.5.0`):** Single unified package adding built-in `.xlsx` Excel import (`readPassengersFromXlsx`) and OS-native OCR/QR (`scanDocument` / `scanDocuments`, unbundled Play Services `~0.46 MB` Android / `~0 KB` iOS, document straightening, `~0.6 MB` MRZ line model).
 - **`v2-extend`:** Adds contact + VAT invoice extraction on top of the multimodal `v2` pipeline via swappable `.pnr2` binaries.
 
 ```ts
@@ -255,7 +260,7 @@ console.log(excelResult.passengers, idResult);
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`v1` (`1.0.0`)** _(published on npm)_        | Quick passenger extraction from text (Zalo/Messenger, multi-message pastes, pasted tables, GDS/PNR).                                            |
 | **`v1-extend`** _(swappable `.pnr2` on `1.x`)_ | Add extraction for **contact details** (contact name, phone, email) and **VAT invoice details** (company name, tax ID, address, billing email). |
-| **`v2` (`2.x`, now `2.4.0`)**                  | **Single unified package:** `v1` Text NER + **built-in `.xlsx` Excel import** + **OS-native OCR/QR** (CCCD 2021, Căn cước 2024, passport).      |
+| **`v2` (`2.x`, now `2.5.0`)**                  | **Single unified package:** `v1` Text NER + **built-in `.xlsx` Excel import** + **OS-native OCR/QR** (CCCD 2021, Căn cước 2024, passport).      |
 | **`v2-extend`** _(swappable `.pnr2` on `2.x`)_ | Add **contact details** and **VAT invoice details** extraction on top of the multimodal `v2` pipeline.                                          |
 
 ## Publishing (npm)

@@ -1631,6 +1631,13 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
   }
 
   constexpr float NEG = -1e4f;
+  // Scores are shifted by their maximum at every step. The shift changes neither the best path nor the
+  // marginals, and without it a long text adds them up until float cannot tell tags apart.
+  auto recentre = [](float* row) {
+    float mx = row[0];
+    for (size_t c = 1; c < C; ++c) mx = std::max(mx, row[c]);
+    for (size_t c = 0; c < C; ++c) row[c] -= mx;
+  };
   for (size_t c = 0; c < C; ++c) {
     scratch_.dp[c] = (startValid_[c] ? weights_.crfStart[c] : NEG) + scratch_.emit[c];
   }
@@ -1651,6 +1658,7 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
       scratch_.dp[curOff + j] = best + scratch_.emit[curOff + j];
       scratch_.back[curOff + j] = bestI;
     }
+    recentre(scratch_.dp.data() + curOff);
   }
 
   uint8_t bestLast = 0;
@@ -1684,12 +1692,11 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
       }
       scratch_.alpha[cOff + j] = logSumExp(tmp, C) + scratch_.emit[cOff + j];
     }
+    recentre(scratch_.alpha.data() + cOff);
   }
   for (size_t c = 0; c < C; ++c) {
     scratch_.beta[(T - 1) * C + c] = weights_.crfEnd[c];
-    tmp[c] = scratch_.alpha[(T - 1) * C + c] + weights_.crfEnd[c];
   }
-  const float logZ = logSumExp(tmp, C);
   for (size_t t = T - 1; t > 0; --t) {
     const size_t cOff = (t - 1) * C;
     const size_t nOff = t * C;
@@ -1700,14 +1707,14 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
       }
       scratch_.beta[cOff + i] = logSumExp(tmp, C);
     }
+    recentre(scratch_.beta.data() + cOff);
   }
 
   out.marginals.resize(T);
   for (size_t t = 0; t < T; ++t) {
     const uint8_t tag = out.bioIds[t];
-    const double p = std::exp(static_cast<double>(scratch_.alpha[t * C + tag]) +
-                              static_cast<double>(scratch_.beta[t * C + tag]) -
-                              static_cast<double>(logZ));
+    for (size_t c = 0; c < C; ++c) tmp[c] = scratch_.alpha[t * C + c] + scratch_.beta[t * C + c];
+    const double p = std::exp(static_cast<double>(tmp[tag]) - static_cast<double>(logSumExp(tmp, C)));
     out.marginals[t] = static_cast<float>(std::min(1.0, std::max(0.0, p)));
   }
 
@@ -1839,11 +1846,42 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
   float pf[PAIR_FEAT_DIM];
   int32_t ordCount[3] = {0, 0, 0};
 
+  // The model pairs by place in the list too ("the third date belongs to the third name"). Counted over a
+  // whole list, one passenger without a date would shift everyone behind them, so the counts follow the
+  // names again at each new group (a name after a date or number). A kind written before the names
+  // (`date, name`) runs one ahead by design, and is only caught up when it falls behind. A date or number
+  // that stands before the name on its own line takes that name's place.
+  bool dataFirst[3] = {false, false, false};
+  for (const size_t spanIdx : scratch_.attrSpanIndices) {
+    const auto& as = out.spans[spanIdx];
+    if (N == 0 || as.tStart >= out.spans[scratch_.nameSpanIndices[0]].tStart) break;
+    dataFirst[(as.labelId == 2) ? 0 : (as.labelId == 3 ? 1 : 2)] = true;
+  }
+  size_t namesSeen = 0;
+  bool afterAttr = false;
+
   out.links.reserve(scratch_.attrSpanIndices.size());
   for (const size_t spanIdx : scratch_.attrSpanIndices) {
     const auto& as = out.spans[spanIdx];
     const uint8_t ak = (as.labelId == 2) ? 0 : (as.labelId == 3 ? 1 : 2);
-    const int32_t aOrd = ordCount[ak]++;
+    while (namesSeen < N && out.spans[scratch_.nameSpanIndices[namesSeen]].tStart < as.tStart) {
+      if (afterAttr) {
+        const auto before = static_cast<int32_t>(namesSeen);
+        for (int k = 0; k < 3; ++k) ordCount[k] = dataFirst[k] ? std::max(ordCount[k], before) : before;
+        afterAttr = false;
+      }
+      ++namesSeen;
+    }
+    // Titles stand before their name; only dates and numbers close a group.
+    if (ak != 0) afterAttr = true;
+    const int32_t line = tokens[static_cast<size_t>(as.tStart)].lineIdx;
+    const auto onThisLine = [&](size_t i) {
+      return tokens[static_cast<size_t>(out.spans[scratch_.nameSpanIndices[i]].tStart)].lineIdx == line;
+    };
+    const bool leading = ak != 0 && namesSeen < N && onThisLine(namesSeen) &&
+                         (namesSeen == 0 || !onThisLine(namesSeen - 1));
+    const int32_t aOrd = leading ? static_cast<int32_t>(namesSeen) : ordCount[ak];
+    ordCount[ak] = aOrd + 1;
 
     spanReprDyn(scratch_.h.data(), cfg.dim, as.tStart, as.tEnd, repBuf);
     linearRowDyn(repBuf, weights_.attrMlpW.data(), weights_.attrMlpB.data(),
@@ -1869,6 +1907,13 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
       for (size_t j = 0; j < cfg.linkDim; ++j) sc += aU[j] * nPtr[j];
       if (ni < N) {
         const auto& ns = out.spans[scratch_.nameSpanIndices[ni]];
+        // The scores are shared out over the candidates: with every name of a long list competing, no link
+        // stays confident. Far names stay only when their place in the list matches (all names, then all dates).
+        if (std::abs(ns.tStart - as.tStart) > LINK_NEAR_TOKENS &&
+            std::abs(static_cast<int32_t>(ni) - aOrd) > LINK_ORDINAL_SLACK) {
+          lp.probs[ni] = -std::numeric_limits<float>::infinity();
+          continue;
+        }
         const auto& at = tokens[static_cast<size_t>(as.tStart)];
         const auto& nt = tokens[static_cast<size_t>(ns.tStart)];
         computePairFeatures(at.lineIdx, as.tStart, at.tabColIdx, aOrd, ak, nt.lineIdx, ns.tStart,
@@ -1891,6 +1936,8 @@ bool Pnr2Engine::inferTokens(const std::vector<TokenInput>& tokens,
 
   const auto t1 = std::chrono::steady_clock::now();
   out.inferenceMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  // A very long list grows the scratch buffers; they are not kept for the life of the app.
+  if (T > 4096) scratch_ = Workspace{};
   lastInferenceMs_ = out.inferenceMs;
   return true;
 }

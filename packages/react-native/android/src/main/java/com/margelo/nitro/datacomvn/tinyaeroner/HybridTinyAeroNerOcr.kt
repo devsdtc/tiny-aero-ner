@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
  * Responsibilities (intentionally minimal):
  * - Memory-safe gallery image decode (`content://` and `file://`) with `inSampleSize`
  *   and single-matrix `ExifInterface` rotation + scale (avoids 48 MP triple-bitmap OOM).
- * - Lazy singleton QR `BarcodeScanner` + `TextRecognizer` clients (closed on dispose).
+ * - Lazy singleton QR `BarcodeScanner` + `TextRecognizer` clients (kept for the life of the object).
  * - Unbundled Play Services readiness check via `GoogleApiAvailability` + `ModuleInstallClient`
  *   returning `PLAY_SERVICES_UNAVAILABLE` or `MODEL_NOT_READY` explicitly.
  * - Hands the decoded photo to `DocumentImageReader` (QR, text, straightening, MRZ).
@@ -64,7 +64,7 @@ class HybridTinyAeroNerOcr : HybridTinyAeroNerOcrSpec() {
   private fun cameraDirectory(): File {
     val context = NitroModules.applicationContext
       ?: throw IllegalStateException("No application context")
-    return File(context.cacheDir, "tiny-aero-ner-camera")
+    return File(context.cacheDir, CameraPhotoCleanup.CAMERA_FOLDER)
   }
 
   override fun createCameraPhotoPath(): String {
@@ -79,10 +79,6 @@ class HybridTinyAeroNerOcr : HybridTinyAeroNerOcrSpec() {
       val file = File(Uri.parse(uri).path ?: continue).canonicalFile
       if (file.parentFile == directory) file.delete()
     }
-  }
-
-  override fun clearCameraPhotos() {
-    cameraDirectory().listFiles()?.forEach { it.delete() }
   }
 
   override fun getOcrStatus(): Promise<String> {

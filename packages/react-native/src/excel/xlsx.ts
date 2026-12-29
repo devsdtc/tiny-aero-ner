@@ -87,6 +87,54 @@ function decodeXmlEntities(text: string): string {
   );
 }
 
+/** Excel's last column is XFD; a larger reference is a broken or hostile file. */
+const MAX_COLUMNS = 16_384;
+
+/**
+ * Elements named `tag`, found with one forward scan. Lazy regexes over an unclosed
+ * tag rescan the rest of the file every time, which lets a tiny file freeze the app.
+ */
+function* elements(
+  xml: string,
+  tag: string
+): Generator<{ attrs: string; body: string }> {
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  // To the end of a start tag; a `>` inside a quoted value does not end it.
+  const tagEnd = /[^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/y;
+  let from = 0;
+  for (;;) {
+    const start = xml.indexOf(open, from);
+    if (start < 0) return;
+    const after = start + open.length;
+    from = after;
+    if (!/[\s/>]/.test(xml.charAt(after))) continue;
+    tagEnd.lastIndex = after;
+    if (!tagEnd.test(xml)) return;
+    const end = tagEnd.lastIndex - 1;
+    if (xml.charAt(end - 1) === '/') {
+      yield { attrs: xml.slice(after, end - 1), body: '' };
+      from = end + 1;
+      continue;
+    }
+    const closeAt = xml.indexOf(close, end + 1);
+    if (closeAt < 0) return;
+    yield {
+      attrs: xml.slice(after, end),
+      body: xml.slice(end + 1, closeAt),
+    };
+    from = closeAt + close.length;
+  }
+}
+
+function textRuns(xml: string): string {
+  let text = '';
+  for (const t of elements(xml, 't')) {
+    text += decodeXmlEntities(t.body);
+  }
+  return text;
+}
+
 function getAttr(tag: string, attrName: string): string | undefined {
   const re = new RegExp(`(?:^|\\s)${attrName}\\s*=\\s*"([^"]*)"`, 'i');
   const m = re.exec(tag);
@@ -172,33 +220,27 @@ export function excelSerialToIsoDate(
 
 function parseSharedStrings(xml: string): string[] {
   const result: string[] = [];
-  const siRe = /<si\b[^>]*>([\s\S]*?)<\/si>/gi;
-  let siMatch: RegExpExecArray | null;
-  while ((siMatch = siRe.exec(xml)) !== null) {
+  for (const si of elements(xml, 'si')) {
     // Strip phonetic ruby guides (<rPh>...</rPh>) so JP/VN IME metadata isn't concatenated.
-    const body = (siMatch[1] ?? '').replace(
-      /<rPh\b[^>]*>[\s\S]*?<\/rPh>/gi,
-      ''
-    );
-    const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gi;
-    let combined = '';
-    let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRe.exec(body)) !== null) {
-      combined += decodeXmlEntities(tMatch[1] ?? '');
+    let body = '';
+    let from = 0;
+    for (;;) {
+      const start = si.body.indexOf('<rPh', from);
+      const end = start < 0 ? -1 : si.body.indexOf('</rPh>', start);
+      if (end < 0) break;
+      body += si.body.slice(from, start);
+      from = end + '</rPh>'.length;
     }
-    result.push(combined);
+    result.push(textRuns(body + si.body.slice(from)));
   }
   return result;
 }
 
 function parseDateStyleIndices(xml: string): Set<number> {
   const customDateFmtIds = new Set<number>(BUILTIN_DATE_NUMFMT_IDS);
-  const nfRe = /<numFmt\b([^>]*?)\/>/gi;
-  let nfMatch: RegExpExecArray | null;
-  while ((nfMatch = nfRe.exec(xml)) !== null) {
-    const tag = nfMatch[1] ?? '';
-    const idRaw = getAttr(tag, 'numFmtId');
-    const codeRaw = getAttr(tag, 'formatCode');
+  for (const { attrs } of elements(xml, 'numFmt')) {
+    const idRaw = getAttr(attrs, 'numFmtId');
+    const codeRaw = getAttr(attrs, 'formatCode');
     if (idRaw && codeRaw && isDateFormatCode(codeRaw)) {
       const id = Number.parseInt(idRaw, 10);
       if (Number.isFinite(id)) {
@@ -208,15 +250,13 @@ function parseDateStyleIndices(xml: string): Set<number> {
   }
 
   const dateStyleIndices = new Set<number>();
-  const cellXfsMatch = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/i.exec(xml);
-  if (!cellXfsMatch) {
+  const cellXfs = elements(xml, 'cellXfs').next().value;
+  if (!cellXfs) {
     return dateStyleIndices;
   }
-  const xfRe = /<xf\b([^>]*?)(?:\/>|>[\s\S]*?<\/xf>)/gi;
   let xfIdx = 0;
-  let xfMatch: RegExpExecArray | null;
-  while ((xfMatch = xfRe.exec(cellXfsMatch[1] ?? '')) !== null) {
-    const numFmtIdRaw = getAttr(xfMatch[1] ?? '', 'numFmtId');
+  for (const { attrs } of elements(cellXfs.body, 'xf')) {
+    const numFmtIdRaw = getAttr(attrs, 'numFmtId');
     if (numFmtIdRaw) {
       const numFmtId = Number.parseInt(numFmtIdRaw, 10);
       if (customDateFmtIds.has(numFmtId)) {
@@ -230,10 +270,7 @@ function parseDateStyleIndices(xml: string): Set<number> {
 
 function parseWorkbookRels(xml: string): Map<string, string> {
   const rels = new Map<string, string>();
-  const relRe = /<Relationship\b([^>]*?)\/>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = relRe.exec(xml)) !== null) {
-    const tag = m[1] ?? '';
+  for (const { attrs: tag } of elements(xml, 'Relationship')) {
     const id = getAttr(tag, 'Id');
     const target = getAttr(tag, 'Target');
     if (!id || !target) {
@@ -257,16 +294,13 @@ function parseWorkbook(xml: string): {
   sheets: SheetMeta[];
   use1904Epoch: boolean;
 } {
-  const wbPr = /<workbookPr\b([^>]*?)\/>/i.exec(xml);
-  const date1904Attr = wbPr ? getAttr(wbPr[1] ?? '', 'date1904') : undefined;
+  const wbPr = elements(xml, 'workbookPr').next().value;
+  const date1904Attr = wbPr ? getAttr(wbPr.attrs, 'date1904') : undefined;
   const use1904Epoch = date1904Attr === '1' || date1904Attr === 'true';
 
   const sheets: SheetMeta[] = [];
-  const sheetRe = /<sheet\b([^>]*?)\/>/gi;
-  let m: RegExpExecArray | null;
   let index = 0;
-  while ((m = sheetRe.exec(xml)) !== null) {
-    const tag = m[1] ?? '';
+  for (const { attrs: tag } of elements(xml, 'sheet')) {
     const name = getAttr(tag, 'name') ?? `Sheet${index + 1}`;
     const rId = getAttr(tag, 'r:id') ?? getAttr(tag, 'id') ?? `rId${index + 1}`;
     const state = getAttr(tag, 'state');
@@ -286,16 +320,12 @@ function parseWorksheetXml(
   maxRows: number
 ): ParsedWorksheetRow[] {
   const rows: ParsedWorksheetRow[] = [];
-  const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/gi;
-  let rowMatch: RegExpExecArray | null;
   let fallbackRowNum = 1;
 
-  while ((rowMatch = rowRe.exec(xml)) !== null) {
+  for (const { attrs: rowAttrs, body: rowBody } of elements(xml, 'row')) {
     if (rows.length >= maxRows) {
       break;
     }
-    const rowAttrs = rowMatch[1] ?? '';
-    const rowBody = rowMatch[2] ?? '';
     const rAttr = getAttr(rowAttrs, 'r');
     const rowNumber = rAttr ? Number.parseInt(rAttr, 10) : fallbackRowNum;
     fallbackRowNum = rowNumber + 1;
@@ -304,18 +334,14 @@ function parseWorksheetXml(
     }
 
     const cells: (ParsedCell | undefined)[] = [];
-    const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi;
-    let cellMatch: RegExpExecArray | null;
     let nextCol = 0;
 
-    while ((cellMatch = cellRe.exec(rowBody)) !== null) {
-      const cAttrs = cellMatch[1] ?? '';
-      const cBody = cellMatch[2] ?? '';
+    for (const { attrs: cAttrs, body: cBody } of elements(rowBody, 'c')) {
       const ref = getAttr(cAttrs, 'r');
       const colIdx = ref ? colLettersToIndex(ref) : nextCol;
       nextCol = colIdx + 1;
 
-      if (!cBody) {
+      if (!cBody || colIdx >= MAX_COLUMNS) {
         continue;
       }
 
@@ -324,21 +350,16 @@ function parseWorksheetXml(
       const styleIdx = styleRaw ? Number.parseInt(styleRaw, 10) : -1;
 
       if (cellType === 'inlineStr') {
-        const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gi;
-        let text = '';
-        let tMatch: RegExpExecArray | null;
-        while ((tMatch = tRe.exec(cBody)) !== null) {
-          text += decodeXmlEntities(tMatch[1] ?? '');
-        }
+        const text = textRuns(cBody);
         cells[colIdx] = { raw: text, isDateSerial: false };
         continue;
       }
 
-      const vMatch = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/i.exec(cBody);
-      if (!vMatch) {
+      const v = elements(cBody, 'v').next().value;
+      if (!v) {
         continue;
       }
-      const vText = decodeXmlEntities(vMatch[1] ?? '');
+      const vText = decodeXmlEntities(v.body);
 
       if (cellType === 's') {
         const sIdx = Number.parseInt(vText, 10);

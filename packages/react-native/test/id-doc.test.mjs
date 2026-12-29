@@ -1098,3 +1098,77 @@ test('MRZ chevron-noise repair does NOT accept genuinely different front name', 
   assert.equal(merged[0]?.passenger?.fullName, 'LE VAN AN');
   assert.ok(merged[0]?.reasons.includes('QR_MRZ_MISMATCH'));
 });
+
+const QR = '001095123456||Nguyễn Văn An|15031995|Nam|Hà Nội|';
+
+test('impossible printed dates are dropped, not passed through', () => {
+  for (const textLines of [
+    ['Ngày cấp: 15/05/2030', 'Có giá trị đến: 15/03/2035'],
+    ['Ngày cấp: 15/05/2021', 'Có giá trị đến: 15/03/1990'],
+  ]) {
+    const res = parseIdDocument({ qrPayloads: [QR], textLines }, OPTS);
+    const { birthday, issueDate, expiryDate } = res.passenger;
+    assert.ok(issueDate === undefined || issueDate <= OPTS.today, issueDate);
+    assert.ok(expiryDate === undefined || expiryDate > birthday, expiryDate);
+  }
+});
+
+test('an expiry date from the MRZ replaces a misread printed one', () => {
+  const front = parseIdDocument(
+    { qrPayloads: [QR], textLines: ['Có giá trị đến: 15/03/2020'] },
+    OPTS
+  );
+  const back = parseIdDocument(
+    {
+      textLines: makeTd1({
+        doc: '095123456',
+        opt1: '001095123456',
+        dob: '950315',
+        sex: 'M',
+        exp: '350315',
+        surname: 'NGUYEN',
+        givenName: 'VAN AN',
+      }),
+    },
+    OPTS
+  );
+  for (const order of [
+    [front, back],
+    [back, front],
+  ]) {
+    const [merged] = dedupeIdDocumentResults(order);
+    assert.equal(merged.passenger.expiryDate, '2035-03-15');
+    assert.equal(merged.passenger.fields.expiryDate.status, 'accepted');
+    assert.deepEqual(merged.passenger.fields.expiryDate.reasons, []);
+  }
+});
+
+test('an expired card is left for the user to review, until a valid date is verified', () => {
+  const front = parseIdDocument(
+    { qrPayloads: [QR], textLines: ['Có giá trị đến: 15/03/2020'] },
+    OPTS
+  );
+  assert.equal(front.status, 'review');
+  assert.ok(front.reasons.includes('MRZ_EXPIRED'));
+  const back = (exp) =>
+    parseIdDocument(
+      {
+        textLines: makeTd1({
+          doc: '095123456',
+          opt1: '001095123456',
+          dob: '950315',
+          sex: 'M',
+          exp,
+          surname: 'NGUYEN',
+          givenName: 'VAN AN',
+        }),
+      },
+      OPTS
+    );
+  const [valid] = dedupeIdDocumentResults([front, back('350315')]);
+  assert.equal(valid.status, 'accepted');
+  assert.ok(!valid.reasons.includes('MRZ_EXPIRED'));
+  const [expired] = dedupeIdDocumentResults([front, back('210315')]);
+  assert.equal(expired.status, 'review');
+  assert.equal(expired.passenger.expiryDate, '2021-03-15');
+});

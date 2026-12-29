@@ -32,6 +32,18 @@ function uniqueReasons(
   return out;
 }
 
+/** A two-digit year that could be read as another century, as in the text parser. */
+function hasDoubtfulYear(raw: string, todayYear: number): boolean {
+  const match =
+    /^\d{1,2}[-/. ]+\d{1,2}[-/. ]+(\d{2})$/.exec(raw.trim()) ??
+    /^\d{4}(\d{2})$/.exec(raw.trim());
+  if (!match) {
+    return false;
+  }
+  const inThisCentury = Math.floor(todayYear / 100) * 100 + Number(match[1]);
+  return inThisCentury <= todayYear + 15;
+}
+
 function parseExcelDateCell(
   cell: ParsedCell | undefined,
   todayYear: number
@@ -208,6 +220,9 @@ export function readPassengersFromXlsx(
 
   const todayIso =
     opts?.today && parseIsoDate(opts.today) ? opts.today : getDefaultTodayIso();
+  const invalidFlightDate = Boolean(
+    opts?.flightDate?.trim() && !parseIsoDate(opts.flightDate)
+  );
   const flightDateIso =
     opts?.flightDate && parseIsoDate(opts.flightDate)
       ? opts.flightDate
@@ -256,15 +271,25 @@ export function readPassengersFromXlsx(
       : workbook.rows;
 
   const passengers: ExcelPassengerRow[] = [];
+  const documentColumns = [
+    ...(mapping.documentCode !== undefined ? [mapping.documentCode] : []),
+    ...(mapping.extraDocumentCodes ?? []),
+  ];
+  const headerCells =
+    inferred.headerRowIdx >= 0
+      ? workbook.rows[inferred.headerRowIdx]!.cells
+      : [];
 
   for (const row of dataRows) {
     const fullName = joinNameColumns(row.cells, mapping);
-    if (!fullName || isSummaryOrHeaderRow(fullName)) {
+    if (fullName && isSummaryOrHeaderRow(fullName)) {
       continue;
     }
 
-    const rowReasons: ExcelReasonCode[] = [];
-    const { surname, givenName } = splitName(fullName);
+    const rowReasons: ExcelReasonCode[] = fullName ? [] : ['MISSING_NAME'];
+    const { surname, givenName } = fullName
+      ? splitName(fullName)
+      : { surname: undefined, givenName: undefined };
 
     // Date of birth
     const dobCell =
@@ -275,6 +300,9 @@ export function readPassengersFromXlsx(
       rowReasons.push('DOB_INVALID');
     } else if (dobParsed !== undefined) {
       birthday = dobParsed;
+      if (!dobCell?.isDateSerial && hasDoubtfulYear(dobCell!.raw, todayYear)) {
+        rowReasons.push('TWO_DIGIT_YEAR');
+      }
     }
 
     // Gender
@@ -285,10 +313,20 @@ export function readPassengersFromXlsx(
     let gender = rawGender ? parseExcelGender(rawGender) : undefined;
 
     // Document code + Excel leading-zero restoration for 10-11 digit CCCDs
+    // `-` or `Không có` in the first column must not hide the number in the next one.
+    const documentColumn =
+      documentColumns.find((col) => /\d{5,}/.test(row.cells[col]?.raw ?? '')) ??
+      documentColumns.find((col) => /[1-9]/.test(row.cells[col]?.raw ?? ''));
     const rawDoc =
-      mapping.documentCode !== undefined
-        ? (row.cells[mapping.documentCode]?.raw ?? '')
-        : '';
+      documentColumn !== undefined ? row.cells[documentColumn]!.raw : '';
+    const isPassportColumn =
+      documentColumn !== undefined &&
+      /HO CHIEU|PASSPORT/.test(
+        foldAsciiUpper(headerCells[documentColumn]?.raw ?? '')
+      ) &&
+      !/CCCD|CAN CUOC|CMND/.test(
+        foldAsciiUpper(headerCells[documentColumn]?.raw ?? '')
+      );
     const cleanedDoc = rawDoc.toUpperCase().replace(/[^A-Z0-9]/g, '');
     let documentType: 'CCCD' | 'PASSPORT' | undefined;
     let documentCode: string | undefined;
@@ -323,6 +361,10 @@ export function readPassengersFromXlsx(
         ) {
           gender = genderFromCccd(cleanedDoc);
         }
+      } else if (isPassportColumn && !/^[A-Z]{1,2}\d{6,9}$/.test(cleanedDoc)) {
+        documentType = 'PASSPORT';
+        documentCode = cleanedDoc;
+        rowReasons.push('DOC_CODE_UNRECOGNIZED');
       } else if (/^\d{10,11}$/.test(cleanedDoc)) {
         const padded = cleanedDoc.padStart(12, '0');
         documentType = 'CCCD';
@@ -349,7 +391,16 @@ export function readPassengersFromXlsx(
         documentType = 'CCCD';
         documentCode = cleanedDoc;
         rowReasons.push('CCCD_LEADING_ZERO_LOST');
+      } else if (/\d/.test(cleanedDoc)) {
+        // Kept as written: dropping it would lose data without a word.
+        documentCode = cleanedDoc;
+        rowReasons.push('DOC_CODE_UNRECOGNIZED');
       }
+    }
+
+    // A row with no name is a passenger only when it carries personal data.
+    if (!fullName && !birthday && !/\d{7,}/.test(cleanedDoc)) {
+      continue;
     }
 
     // Passenger type (DOB always overrides row text when present)
@@ -372,11 +423,15 @@ export function readPassengersFromXlsx(
       }
     }
 
+    if (invalidFlightDate) {
+      rowReasons.push('INVALID_FLIGHT_DATE');
+    }
+
     const finalReasons = uniqueReasons(rowReasons);
     passengers.push({
       rowNumber: row.rowNumber,
       status: finalReasons.length === 0 ? 'accepted' : 'review',
-      fullName,
+      ...(fullName ? { fullName } : {}),
       ...(surname !== undefined ? { surname } : {}),
       ...(givenName !== undefined ? { givenName } : {}),
       ...(gender !== undefined ? { gender } : {}),

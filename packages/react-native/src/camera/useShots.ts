@@ -29,6 +29,7 @@ export function useShots(
   const [capturing, setCapturing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const saves = useRef(new Map<string, Promise<StripPhoto | null>>());
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
   const [session] = useState(() =>
     createPhotoSession((uris) => photoStore().deleteCameraPhotos(uris))
   );
@@ -72,7 +73,12 @@ export function useShots(
             .finally(() => preview.dispose());
         },
       });
-      saves.current.set(id, save(id, photo, frame, view, undo));
+      // One at a time: a decoded 12 MP photo takes about 48 MB.
+      const saved = lastSave.current.then(() =>
+        save(id, photo, frame, view, undo)
+      );
+      lastSave.current = saved;
+      saves.current.set(id, saved);
     } catch {
       undo();
     } finally {
@@ -123,6 +129,8 @@ export function useShots(
     if (session.closed || ready.length !== photos.length) return null;
     const result = ready.map(toPhoto);
     session.handOver(result.map((p) => p.uri));
+    // Photos given to the screen and since removed or retaken are deleted on close.
+    initialPhotos.forEach((p) => session.addFile(p.uri!));
     return result;
   };
 

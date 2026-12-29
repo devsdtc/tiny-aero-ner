@@ -1,6 +1,6 @@
 {
   "name": "@datacomvn/tiny-aero-ner",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Offline AI passenger extraction library for Vietnamese airline apps (Text NER C++20, built-in .xlsx Excel import, and OS-native Vision / ML Kit OCR & QR).",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -110,7 +110,7 @@
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
-    "react-native-nitro-image": ">=0.15.2",
+    "react-native-nitro-image": "^0.15.2",
     "react-native-nitro-modules": "^0.37.2",
     "react-native-safe-area-context": ">=5",
     "react-native-vision-camera": "^5.2.5"

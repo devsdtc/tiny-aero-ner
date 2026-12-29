@@ -83,10 +83,10 @@ internal class DocumentImageReader(
       val first = recognize(source)
       result.qrPayloads = first.qrPayloads
       result.textLines = first.lines.map { it.text }
-      if (result.qrPayloads.isEmpty()) {
+      if (!hasCccdQr(result)) {
         bestEffort { readFlattened(photo, first, result) }
-        if (result.qrPayloads.isEmpty()) bestEffort { result.qrPayloads = recognizeEnlargedQr(photo) }
-        if (result.qrPayloads.isEmpty() && result.mrzLines.size < 2) {
+        if (!hasCccdQr(result)) bestEffort { addQr(result, recognizeEnlargedQr(photo)) }
+        if (!hasCccdQr(result) && result.mrzLines.size < 2) {
           bestEffort { result.mrzLines = readMrz(photo, first.lines) }
         }
       }
@@ -109,12 +109,23 @@ internal class DocumentImageReader(
     val flat = SharedBitmap(flatten(photo, first.lines) ?: return)
     try {
       val second = recognize(flat)
-      result.qrPayloads = second.qrPayloads
+      addQr(result, second.qrPayloads)
       result.flatTextLines = second.lines.map { it.text }
-      if (second.qrPayloads.isEmpty()) result.mrzLines = readMrz(flat.bitmap, second.lines)
+      if (!hasCccdQr(result)) result.mrzLines = readMrz(flat.bitmap, second.lines)
     } finally {
       flat.release()
     }
+  }
+
+  /** Any other QR in the photo (a boarding pass, a link) must not stop the search for the document. */
+  private fun hasCccdQr(result: DocumentReading) = result.qrPayloads.any { payload ->
+    val fields = payload.split('|')
+    val number = fields.first().filterNot { it.isWhitespace() }
+    fields.size >= 7 && number.length == 12 && number.all { it.isDigit() }
+  }
+
+  private fun addQr(result: DocumentReading, payloads: List<String>) {
+    result.qrPayloads = (result.qrPayloads + payloads).distinct()
   }
 
   // --- ML Kit ---

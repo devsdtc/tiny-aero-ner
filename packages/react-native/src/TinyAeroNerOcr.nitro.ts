@@ -42,13 +42,11 @@ export interface TinyAeroNerOcr extends HybridObject<{
 
   /**
    * A new, unused `.jpg` path inside the folder for `DocumentCamera` photos
-   * (in the app cache). Creates the folder when needed.
+   * (in the app cache). Creates the folder when needed. Native code empties the
+   * folder when the app process starts.
    */
   createCameraPhotoPath(): string;
 
   /** Deletes these photos. Anything outside the camera folder is ignored. */
   deleteCameraPhotos(uris: string[]): void;
-
-  /** Empties the camera folder. */
-  clearCameraPhotos(): void;
 }
