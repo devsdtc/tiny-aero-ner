@@ -4,11 +4,16 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-29
+
+Adds a document camera screen at a new entry point. Existing functions do not change.
+
 ### Added
 - **`DocumentCamera`,** from the new entry point `@datacomvn/tiny-aero-ner/camera`: a full-screen camera for CCCD and passports with a frame that fits both, crop to the frame, a thumbnail list that can be viewed, reordered and deleted, and retaking a single photo. It returns photos; `scanDocuments` reads them.
 
 ### Upgrading from 2.2.1
-- **Nothing to do** unless you use the camera. To use it, add `react-native-vision-camera@^5.2.5`, `react-native-nitro-image` and `react-native-safe-area-context` (optional peer dependencies), run `pod install` and rebuild the native app.
+- **Nothing to do** unless you use the camera. `getEngineInfo().version` reports `2.3.0` after the next native build.
+- **Using the camera:** add `react-native-vision-camera@^5.2.5`, `react-native-nitro-image` and `react-native-safe-area-context` (optional peer dependencies) and the camera permission entries, run `pod install` and rebuild the native app.
 
 ## [2.2.1] - 2026-12-29
 

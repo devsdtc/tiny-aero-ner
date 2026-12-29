@@ -174,7 +174,7 @@
   - `180399 TÊN` và `18 03 99 TÊN` còn sót `15%` và `25%`. Chưa đọc `19990318`. Chưa đo trên điện thoại.
 
 ### ADR-014: Đưa màn chụp giấy tờ vào lib
-- **Trạng thái:** Đã áp dụng ngày 2026-12-29, chưa phát hành.
+- **Trạng thái:** Đã áp dụng ngày 2026-12-29, thuộc bản `2.3.0`.
 - **Quyết định:** `DocumentCamera` (`src/camera/`) nằm trong lib, export riêng tại `@datacomvn/tiny-aero-ner/camera`, không export từ gốc package. Camera, khung, danh sách ảnh, cắt ảnh và chụp lại thuộc lib; app chỉ đưa ảnh vào và nhận ảnh ra. Một khung tỉ lệ 125:88 dùng chung cho CCCD và hộ chiếu.
 - **Hệ quả:** `react-native-vision-camera`, `react-native-nitro-image`, `react-native-safe-area-context` là peer dependency tuỳ chọn: chỉ app dùng `/camera` mới cần cài.
 

@@ -213,7 +213,7 @@ yarn example ios       # or: yarn example android
 `@datacomvn/tiny-aero-ner` ships as **one unified npm package** (Text NER C++20 + built-in `.xlsx` Excel import + OS-native Vision / ML Kit unbundled OCR & QR + pure-TS QR/MRZ parser) with **swappable `.pnr2` model binaries** instead of fragile npm prerelease tags like `^1.0.0-extend` (which break standard SemVer resolution because `1.0.0-extend < 1.0.0`).
 
 - **`1.x.x` (published `1.0.0`):** Text NER pipeline with swappable `.pnr2` models (`v1` passenger-only today, `v1-extend` adding contact + VAT invoice extraction later).
-- **`2.x.x` (current `2.2.1`):** Single unified package adding built-in `.xlsx` Excel import (`readPassengersFromXlsx`) and OS-native OCR/QR (`scanDocument` / `scanDocuments`, unbundled Play Services `~0.46 MB` Android / `~0 KB` iOS, document straightening, `~0.6 MB` MRZ line model).
+- **`2.x.x` (current `2.3.0`):** Single unified package adding built-in `.xlsx` Excel import (`readPassengersFromXlsx`) and OS-native OCR/QR (`scanDocument` / `scanDocuments`, unbundled Play Services `~0.46 MB` Android / `~0 KB` iOS, document straightening, `~0.6 MB` MRZ line model).
 - **`v2-extend`:** Adds contact + VAT invoice extraction on top of the multimodal `v2` pipeline via swappable `.pnr2` binaries.
 
 ```ts
@@ -248,7 +248,7 @@ console.log(excelResult.passengers, idResult);
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`v1` (`1.0.0`)** _(published on npm)_        | Quick passenger extraction from text (Zalo/Messenger, multi-message pastes, pasted tables, GDS/PNR).                                            |
 | **`v1-extend`** _(swappable `.pnr2` on `1.x`)_ | Add extraction for **contact details** (contact name, phone, email) and **VAT invoice details** (company name, tax ID, address, billing email). |
-| **`v2` (`2.x`, now `2.2.1`)**                  | **Single unified package:** `v1` Text NER + **built-in `.xlsx` Excel import** + **OS-native OCR/QR** (CCCD 2021, Căn cước 2024, passport).      |
+| **`v2` (`2.x`, now `2.3.0`)**                  | **Single unified package:** `v1` Text NER + **built-in `.xlsx` Excel import** + **OS-native OCR/QR** (CCCD 2021, Căn cước 2024, passport).      |
 | **`v2-extend`** _(swappable `.pnr2` on `2.x`)_ | Add **contact details** and **VAT invoice details** extraction on top of the multimodal `v2` pipeline.                                          |
 
 ## Publishing (npm)
