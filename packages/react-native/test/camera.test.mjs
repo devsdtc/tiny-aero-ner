@@ -40,3 +40,15 @@ test('results that arrive after closing are released at once', () => {
   assert.deepEqual(deleted, ['late']);
   assert.deepEqual(disposed, ['late thumb']);
 });
+
+test('a frozen image that throws does not stop the others being freed', () => {
+  const { session, disposed, image } = setup();
+  session.addImage({
+    dispose: () => {
+      throw new Error('failed to define internal native state property');
+    },
+  });
+  session.addImage(image('next'));
+  session.close();
+  assert.deepEqual(disposed, ['next']);
+});

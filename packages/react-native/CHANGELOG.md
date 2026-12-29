@@ -4,6 +4,16 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-29
+
+### Fixed
+
+- **`DocumentCamera` no longer shows a red screen in development builds when it closes** (`failed to define internal native state property`): freeing a thumbnail that React had frozen threw after the bitmap was already released.
+
+### Upgrading from 2.3.1
+
+- JavaScript only: nothing to rebuild.
+
 ## [2.3.1] - 2026-12-29
 
 ### Fixed

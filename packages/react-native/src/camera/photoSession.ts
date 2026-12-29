@@ -4,6 +4,16 @@
  */
 const VIEW_REMOVAL_MS = 1000;
 
+/**
+ * In development React freezes what it passes to a native view. Nitro frees the
+ * bitmap and then fails to detach the frozen JS object, which is safe to ignore.
+ */
+function release(image: { dispose(): void }) {
+  try {
+    image.dispose();
+  } catch {}
+}
+
 /** What one camera screen has written and holds, released when it closes. */
 export function createPhotoSession(
   deleteFiles: (uris: string[]) => void,
@@ -49,7 +59,7 @@ export function createPhotoSession(
       const shown = [...images];
       images.clear();
       if (shown.length > 0) {
-        later(() => shown.forEach((image) => image.dispose()));
+        later(() => shown.forEach(release));
       }
     },
   };

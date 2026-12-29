@@ -67,7 +67,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 |---|---|
 | **`v1` (`1.0.x`)** *(npm hiện có `1.0.0`)* | **Text NER** nhập nhanh hành khách (Zalo/Messenger, paste nhiều tin, bảng text, GDS/PNR). |
 | **`v1-extend`** *(model `.pnr2` hoán đổi trên `1.x`)* | Bổ sung tách **thông tin liên lạc** (tên, SĐT, email) và **thông tin xuất hóa đơn** (tên công ty, MST, địa chỉ, email hóa đơn) qua cùng `loadModel()` + `parse()`. |
-| **`v2` (`2.x`, bản hiện tại `2.3.1`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
+| **`v2` (`2.x`, bản hiện tại `2.3.2`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
 | **`v2-extend`** *(model `.pnr2` hoán đổi trên `2.x`)* | Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn** cho luồng `v2`. |
 
 > **Chiến lược phân phối & định hướng phát triển (chốt cuối cùng):**
