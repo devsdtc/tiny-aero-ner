@@ -4,6 +4,19 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-29
+
+### Fixed
+
+- **`DocumentCamera` no longer leaves ID photos behind.** Photos go to the library's own folder in the app cache. Closing the screen deletes every photo taken there that was not submitted (deleted, retaken, or discarded), and the folder is emptied at the next app start.
+- **`DocumentCamera` frees its native bitmaps** (full photo, preview and thumbnails) instead of waiting for the garbage collector.
+
+### Upgrading from 2.3.0
+
+- **Rebuild the native app** (`pod install` + iOS and Android builds): the camera uses new native methods.
+- A submitted photo is only available until the next app start. Copy the file if you keep it longer.
+- `getEngineInfo().version` reports `2.3.1` after that build.
+
 ## [2.3.0] - 2026-12-29
 
 Adds a document camera screen at a new entry point. Existing functions do not change.

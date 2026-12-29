@@ -12,6 +12,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
      - **`models/hiersepcnn-v2/model.pnr2`** (`529,212 B` ≈ `516.8 KB` INT8, **472,946** params, 4 heads gồm `doc_type_head`, **Track A `v3.2`**, SHA-256 `b4213b66...9fb2`).
      - **`models/hiersepcnn-v1/model.pnr2`** (`135,924 B` ≈ `132.7 KB` INT8, **107,423** params, 3 heads, giữ cho tương thích ngược & `PureTS`).
   4. **`src/` + `neural/` + `training/` + `scripts/` + `data/`** — Nghiên cứu, `Rule v0.5` (`src/hybrid.ts`, mặc định an toàn `0 KB` model), `Dual-Track Guard` (`src/neural/disagreement.ts`), và pipeline huấn luyện/đánh giá/kiểm thử.
+- **Bản `2.3.1`:** `DocumentCamera` tự xoá ảnh giấy tờ không gửi đi và dọn thư mục ảnh ở lần mở app sau.
 - **Mới trong bản `2.3.0`:** màn chụp giấy tờ `DocumentCamera` cho CCCD và hộ chiếu, import từ `@datacomvn/tiny-aero-ner/camera` ([ADR-014](docs/research/05-decision-log-and-escalation-criteria.md)). Chỉ app dùng màn này mới cần cài thêm VisionCamera, `nitro-image`, `safe-area-context` và build lại native.
 - **Mới trong bản `2.2.1`:** ảnh CCCD không đọc được QR nay ra được ngày sinh khi OCR tách nhãn và ngày thành hai dòng, và ngày hết hạn trên Android. Chỉ sửa TypeScript, cập nhật OTA từ `2.2.0` là đủ.
 - **Mới trong bản `2.2.0`:** model **`v3.2`** được train thêm để đọc ngày sinh không có dấu ngăn cách, gồm cả `18 03 1999` ([ADR-013](docs/research/05-decision-log-and-escalation-criteria.md)). App cần build lại native và thay file `model.pnr2` mới.
@@ -66,7 +67,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 |---|---|
 | **`v1` (`1.0.x`)** *(npm hiện có `1.0.0`)* | **Text NER** nhập nhanh hành khách (Zalo/Messenger, paste nhiều tin, bảng text, GDS/PNR). |
 | **`v1-extend`** *(model `.pnr2` hoán đổi trên `1.x`)* | Bổ sung tách **thông tin liên lạc** (tên, SĐT, email) và **thông tin xuất hóa đơn** (tên công ty, MST, địa chỉ, email hóa đơn) qua cùng `loadModel()` + `parse()`. |
-| **`v2` (`2.x`, bản hiện tại `2.3.0`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
+| **`v2` (`2.x`, bản hiện tại `2.3.1`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
 | **`v2-extend`** *(model `.pnr2` hoán đổi trên `2.x`)* | Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn** cho luồng `v2`. |
 
 > **Chiến lược phân phối & định hướng phát triển (chốt cuối cùng):**

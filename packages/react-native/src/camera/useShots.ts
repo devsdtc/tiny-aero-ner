@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
-import type { CameraPhotoOutput } from 'react-native-vision-camera';
+import { useEffect, useRef, useState } from 'react';
+import type { CameraPhotoOutput, Photo } from 'react-native-vision-camera';
 import { SHOT } from './CameraLayer';
 import { cropToFrame, saveCard, type Rect, type Size } from './cropCard';
+import { createPhotoSession } from './photoSession';
+import { photoStore } from './photoStore';
 import type { DocumentPhoto, StripPhoto } from './types';
 
 let photoSequence = 0;
@@ -27,6 +29,15 @@ export function useShots(
   const [capturing, setCapturing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const saves = useRef(new Map<string, Promise<StripPhoto | null>>());
+  const [session] = useState(() =>
+    createPhotoSession((uris) => photoStore().deleteCameraPhotos(uris))
+  );
+
+  // Closing the screen deletes what was not submitted and frees the previews.
+  useEffect(() => {
+    session.open();
+    return () => session.close();
+  }, [session]);
 
   const patchPhoto = (id: string, next: Partial<StripPhoto>) => {
     setPhotos((all) => all.map((p) => (p.id === id ? { ...p, ...next } : p)));
@@ -52,28 +63,16 @@ export function useShots(
     try {
       const photo = await output.capturePhoto(SHOT, {
         onPreviewImageAvailable: (preview) => {
-          cropToFrame(preview, frame, view).then(
-            (thumb) => {
-              if (thumb) patchPhoto(id, { thumb });
-            },
+          cropToFrame(preview, frame, view)
+            .then((thumb) => {
+              if (thumb && session.addImage(thumb)) patchPhoto(id, { thumb });
+            })
             // The saved file still provides the thumbnail.
-            () => {}
-          );
+            .catch(() => {})
+            .finally(() => preview.dispose());
         },
       });
-      saves.current.set(
-        id,
-        saveCard(photo, frame, view).then(
-          (file) => {
-            patchPhoto(id, file);
-            return { id, ...file };
-          },
-          () => {
-            undo();
-            return null;
-          }
-        )
-      );
+      saves.current.set(id, save(id, photo, frame, view, undo));
     } catch {
       undo();
     } finally {
@@ -81,7 +80,38 @@ export function useShots(
     }
   };
 
-  /** Waits for pending saves. `null` when one of them failed. */
+  const save = async (
+    id: string,
+    photo: Photo,
+    frame: Rect,
+    view: Size,
+    undo: () => void
+  ): Promise<StripPhoto | null> => {
+    try {
+      let path: string;
+      try {
+        path = photoStore().createCameraPhotoPath();
+      } catch (error) {
+        // `saveCard` disposes the photo, but it is never reached here.
+        photo.dispose();
+        throw error;
+      }
+      const uri = `file://${path}`;
+      try {
+        const file = { uri, ...(await saveCard(photo, frame, view, path)) };
+        patchPhoto(id, file);
+        return { id, ...file };
+      } finally {
+        // Also after a failure: it can leave a partial file.
+        session.addFile(uri);
+      }
+    } catch {
+      undo();
+      return null;
+    }
+  };
+
+  /** Waits for pending saves. `null` when one failed or the screen closed. */
   const submit = async (): Promise<DocumentPhoto[] | null> => {
     setSubmitting(true);
     const done = await Promise.all(
@@ -90,7 +120,10 @@ export function useShots(
     setSubmitting(false);
     const ready = done.filter((p) => p !== null);
     // A failed save already removed its slot and showed the error.
-    return ready.length === photos.length ? ready.map(toPhoto) : null;
+    if (session.closed || ready.length !== photos.length) return null;
+    const result = ready.map(toPhoto);
+    session.handOver(result.map((p) => p.uri));
+    return result;
   };
 
   const reorder = (from: number, to: number) => {

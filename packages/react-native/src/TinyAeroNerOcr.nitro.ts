@@ -39,4 +39,16 @@ export interface TinyAeroNerOcr extends HybridObject<{
    * Returns JSON: `{ status: 'ok' | 'cancelled' | 'unavailable', uris }`.
    */
   openDocumentScanner(pageLimit: number): Promise<string>;
+
+  /**
+   * A new, unused `.jpg` path inside the folder for `DocumentCamera` photos
+   * (in the app cache). Creates the folder when needed.
+   */
+  createCameraPhotoPath(): string;
+
+  /** Deletes these photos. Anything outside the camera folder is ignored. */
+  deleteCameraPhotos(uris: string[]): void;
+
+  /** Empties the camera folder. */
+  clearCameraPhotos(): void;
 }

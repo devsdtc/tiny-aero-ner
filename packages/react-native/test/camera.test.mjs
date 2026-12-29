@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createPhotoSession } from '../lib/module/camera/photoSession.js';
+
+const setup = () => {
+  const deleted = [];
+  const disposed = [];
+  const session = createPhotoSession(
+    (uris) => deleted.push(...uris),
+    (task) => task()
+  );
+  const image = (name) => ({ dispose: () => disposed.push(name) });
+  session.open();
+  return { session, deleted, disposed, image };
+};
+
+test('closing without submitting deletes every photo of the screen', () => {
+  const { session, deleted, disposed, image } = setup();
+  session.addFile('a');
+  session.addFile('b');
+  session.addImage(image('thumb'));
+  session.close();
+  assert.deepEqual(deleted, ['a', 'b']);
+  assert.deepEqual(disposed, ['thumb']);
+});
+
+test('photos handed to the app are kept, the others are deleted', () => {
+  const { session, deleted } = setup();
+  ['a', 'b', 'c'].forEach((uri) => session.addFile(uri));
+  session.handOver(['a', 'b']);
+  session.close();
+  assert.deepEqual(deleted, ['c']);
+});
+
+test('results that arrive after closing are released at once', () => {
+  const { session, deleted, disposed, image } = setup();
+  session.close();
+  session.addFile('late');
+  assert.equal(session.addImage(image('late thumb')), false);
+  assert.deepEqual(deleted, ['late']);
+  assert.deepEqual(disposed, ['late thumb']);
+});

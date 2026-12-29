@@ -49,23 +49,38 @@ export async function cropToFrame(
     Platform.OS === 'ios'
       ? await image.resizeAsync(image.width, image.height)
       : image;
-  if (upright.width > upright.height !== view.width > view.height) return null;
-  return upright.cropAsync(...frameInImage(frame, view, upright));
+  try {
+    if (upright.width > upright.height !== view.width > view.height)
+      return null;
+    return await upright.cropAsync(...frameInImage(frame, view, upright));
+  } finally {
+    // Native bitmaps are large: free them now rather than at the next GC.
+    if (upright !== image) upright.dispose();
+  }
 }
 
-/** Crops the captured photo to the card and writes it to a temporary JPEG. */
-export async function saveCard(photo: Photo, frame: Rect, view: Size) {
+/** Crops the captured photo to the card and writes it to `path` as JPEG. */
+export async function saveCard(
+  photo: Photo,
+  frame: Rect,
+  view: Size,
+  path: string
+) {
+  let full: Image | undefined;
+  let card: Image | null = null;
   try {
-    const full = await photo.toImageAsync();
-    const card = await cropToFrame(full, frame, view);
+    full = await photo.toImageAsync();
+    card = await cropToFrame(full, frame, view);
     if (!card) {
-      const path = await photo.saveToTemporaryFileAsync();
-      return { uri: `file://${path}`, width: full.width, height: full.height };
+      await photo.saveToFileAsync(path);
+      return { width: full.width, height: full.height };
     }
     // Quality is 0-100 here, but 0-1 in usePhotoOutput().
-    const path = await card.saveToTemporaryFileAsync('jpg', 92);
-    return { uri: `file://${path}`, width: card.width, height: card.height };
+    await card.saveToFileAsync(path, 'jpg', 92);
+    return { width: card.width, height: card.height };
   } finally {
+    card?.dispose();
+    full?.dispose();
     photo.dispose();
   }
 }

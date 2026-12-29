@@ -2,7 +2,10 @@ import type { Image as NativeImage } from 'react-native-nitro-image';
 
 /** A photo taken by (or given to) `DocumentCamera`. */
 export interface DocumentPhoto {
-  /** Local file URI, ready for `scanDocument` / `scanDocuments`. */
+  /**
+   * Local file URI, ready for `scanDocument` / `scanDocuments`. The file is in
+   * the cache and is deleted at the next app start: copy it to keep it longer.
+   */
   readonly uri: string;
   readonly width?: number;
   readonly height?: number;

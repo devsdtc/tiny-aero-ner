@@ -36,7 +36,7 @@ public:
 
 private:
   static constexpr const char* ENGINE_NAME = "nitro-cpp";
-  static constexpr const char* ENGINE_VERSION = "2.3.0";
+  static constexpr const char* ENGINE_VERSION = "2.3.1";
   static constexpr const char* MODEL_FORMAT = "PNR2";
 
   std::mutex _mutex;

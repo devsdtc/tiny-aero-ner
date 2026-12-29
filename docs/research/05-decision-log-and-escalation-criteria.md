@@ -177,6 +177,7 @@
 - **Trạng thái:** Đã áp dụng ngày 2026-12-29, thuộc bản `2.3.0`.
 - **Quyết định:** `DocumentCamera` (`src/camera/`) nằm trong lib, export riêng tại `@datacomvn/tiny-aero-ner/camera`, không export từ gốc package. Camera, khung, danh sách ảnh, cắt ảnh và chụp lại thuộc lib; app chỉ đưa ảnh vào và nhận ảnh ra. Một khung tỉ lệ 125:88 dùng chung cho CCCD và hộ chiếu.
 - **Hệ quả:** `react-native-vision-camera`, `react-native-nitro-image`, `react-native-safe-area-context` là peer dependency tuỳ chọn: chỉ app dùng `/camera` mới cần cài.
+- **Vòng đời ảnh (từ `2.3.1`):** ảnh chụp nằm trong thư mục riêng của lib ở cache. Đóng màn chụp thì xoá ảnh không gửi đi; ảnh đã gửi sống tới lần mở app sau.
 
 ---
 

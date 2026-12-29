@@ -27,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
@@ -57,6 +58,31 @@ class HybridTinyAeroNerOcr : HybridTinyAeroNerOcrSpec() {
       .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
       .build()
     BarcodeScanning.getClient(options)
+  }
+
+  /** The only place `DocumentCamera` writes to, and the only place it deletes from. */
+  private fun cameraDirectory(): File {
+    val context = NitroModules.applicationContext
+      ?: throw IllegalStateException("No application context")
+    return File(context.cacheDir, "tiny-aero-ner-camera")
+  }
+
+  override fun createCameraPhotoPath(): String {
+    val directory = cameraDirectory()
+    check(directory.isDirectory || directory.mkdirs()) { "Cannot create the camera folder" }
+    return File(directory, "${UUID.randomUUID()}.jpg").absolutePath
+  }
+
+  override fun deleteCameraPhotos(uris: Array<String>) {
+    val directory = cameraDirectory().canonicalFile
+    for (uri in uris) {
+      val file = File(Uri.parse(uri).path ?: continue).canonicalFile
+      if (file.parentFile == directory) file.delete()
+    }
+  }
+
+  override fun clearCameraPhotos() {
+    cameraDirectory().listFiles()?.forEach { it.delete() }
   }
 
   override fun getOcrStatus(): Promise<String> {

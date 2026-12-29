@@ -29,6 +29,29 @@ public final class HybridTinyAeroNerOcr: HybridTinyAeroNerOcrSpec {
     return nil
   }()
 
+  /// The only place `DocumentCamera` writes to, and the only place it deletes from.
+  private static let cameraDirectory = FileManager.default
+    .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("tiny-aero-ner-camera", isDirectory: true)
+
+  public func createCameraPhotoPath() throws -> String {
+    try FileManager.default.createDirectory(at: Self.cameraDirectory, withIntermediateDirectories: true)
+    return Self.cameraDirectory.appendingPathComponent("\(UUID().uuidString).jpg").path
+  }
+
+  public func deleteCameraPhotos(uris: [String]) throws {
+    let directory = Self.cameraDirectory.standardizedFileURL.path
+    for uri in uris {
+      guard let url = Self.resolveFileUrl(from: uri)?.standardizedFileURL,
+            url.deletingLastPathComponent().path == directory else { continue }
+      try? FileManager.default.removeItem(at: url)
+    }
+  }
+
+  public func clearCameraPhotos() throws {
+    try? FileManager.default.removeItem(at: Self.cameraDirectory)
+  }
+
   public override init() {
     super.init()
   }
