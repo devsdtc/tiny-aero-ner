@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getLabels } from '../lib/module/camera/labels.js';
 import { createPhotoSession } from '../lib/module/camera/photoSession.js';
 
 const setup = () => {
@@ -51,4 +52,14 @@ test('a frozen image that throws does not stop the others being freed', () => {
   session.addImage(image('next'));
   session.close();
   assert.deepEqual(disposed, ['next']);
+});
+
+test('camera texts follow the language of the app', () => {
+  const vi = getLabels();
+  const en = getLabels('en');
+  assert.equal(getLabels('vi-VN'), vi);
+  assert.equal(getLabels('en_US'), en);
+  assert.equal(getLabels('ja'), en);
+  assert.notEqual(vi.submit, en.submit);
+  assert.deepEqual(Object.keys(en), Object.keys(vi));
 });

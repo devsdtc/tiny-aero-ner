@@ -169,6 +169,8 @@ export function OcrDemoTab() {
     null
   );
 
+  const [cameraLanguage, setCameraLanguage] = useState<'vi' | 'en'>('vi');
+
   const ocrLinked = isOcrAvailable();
 
   const refreshOcrStatus = async (forceRefresh: boolean) => {
@@ -465,6 +467,16 @@ export function OcrDemoTab() {
               <Text style={styles.secondaryBtnText}>Quét giấy tờ</Text>
             </Pressable>
           ) : null}
+          <Pressable
+            onPress={() =>
+              setCameraLanguage((current) => (current === 'vi' ? 'en' : 'vi'))
+            }
+            style={[styles.actionBtn, styles.secondaryBtn]}
+          >
+            <Text style={styles.secondaryBtnText}>
+              Camera: {cameraLanguage.toUpperCase()}
+            </Text>
+          </Pressable>
         </View>
 
         <Text style={styles.helperText}>
@@ -574,6 +586,7 @@ export function OcrDemoTab() {
       {cameraMode ? (
         <DocumentCamera
           mode={cameraMode}
+          language={cameraLanguage}
           initialPhotos={cameraMode === 'retake' ? photos : []}
           onClose={() => setCameraMode(null)}
           onSubmit={handleSubmitPhotos}

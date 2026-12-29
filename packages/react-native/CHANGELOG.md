@@ -4,6 +4,20 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-29
+
+### Added
+
+- **`DocumentCamera` speaks Vietnamese and English:** pass `language={i18n.language}`. No language keeps Vietnamese; any other code gets English. `labels` still replaces single texts.
+
+### Changed
+
+- Neutral Vietnamese wording: "Thẻ căn cước" instead of "CCCD", "2 dòng ký tự", "Thiết bị" instead of "Máy này".
+
+### Upgrading from 2.3.2
+
+- JavaScript only: nothing to rebuild. Apps that pass every text in `labels` can replace that with `language`.
+
 ## [2.3.2] - 2026-12-29
 
 ### Fixed

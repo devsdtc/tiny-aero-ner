@@ -3,4 +3,8 @@
  * entry point, so apps that do not use it need no camera packages.
  */
 export { DocumentCamera, type DocumentCameraProps } from './DocumentCamera';
-export type { DocumentCameraLabels, DocumentPhoto } from './types';
+export type {
+  DocumentCameraLabels,
+  DocumentCameraLanguage,
+  DocumentPhoto,
+} from './types';

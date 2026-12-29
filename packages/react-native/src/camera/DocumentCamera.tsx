@@ -20,12 +20,16 @@ import {
 } from 'react-native-vision-camera';
 import { CameraLayer } from './CameraLayer';
 import { FrameMask } from './FrameMask';
-import { DEFAULT_LABELS } from './labels';
+import { getLabels } from './labels';
 import { CONTROLS_HEIGHT, getCameraLayout } from './layout';
 import { PhotoStrip } from './PhotoStrip';
 import { PhotoViewer } from './PhotoViewer';
 import { ROUND_BUTTON_SIZE, RoundButton } from './RoundButton';
-import type { DocumentCameraLabels, DocumentPhoto } from './types';
+import type {
+  DocumentCameraLabels,
+  DocumentCameraLanguage,
+  DocumentPhoto,
+} from './types';
 import { useShots } from './useShots';
 
 const STRIP_WIDTH_RATIO = 0.8;
@@ -42,6 +46,9 @@ export interface DocumentCameraProps {
   readonly onSubmit: (photos: DocumentPhoto[]) => void;
   /** Submit button and selected photo. */
   readonly primaryColor?: string;
+  /** Built-in Vietnamese (default) or English texts. */
+  readonly language?: DocumentCameraLanguage;
+  /** Replaces single texts of the chosen language. */
   readonly labels?: Partial<DocumentCameraLabels>;
 }
 
@@ -53,7 +60,7 @@ export interface DocumentCameraProps {
 export function DocumentCamera(props: DocumentCameraProps) {
   const { mode = 'capture', onClose, onSubmit } = props;
   const primaryColor = props.primaryColor ?? '#1570EF';
-  const labels = { ...DEFAULT_LABELS, ...props.labels };
+  const labels = { ...getLabels(props.language), ...props.labels };
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const [size, setSize] = useState({

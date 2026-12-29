@@ -11,7 +11,10 @@ export interface DocumentPhoto {
   readonly height?: number;
 }
 
-/** Texts of the camera screen. Vietnamese by default. */
+/** A code such as `vi`, `en` or `en-US`: the app's own language setting. */
+export type DocumentCameraLanguage = 'vi' | 'en' | (string & {});
+
+/** Texts of the camera screen. */
 export interface DocumentCameraLabels {
   readonly submit: string;
   readonly hint: string;
