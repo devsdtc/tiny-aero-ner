@@ -8,11 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  launchCamera,
-  launchImageLibrary,
-  type Asset,
-} from 'react-native-image-picker';
+import { launchImageLibrary, type Asset } from 'react-native-image-picker';
 import {
   computeMrzCheckDigit,
   getOcrStatus,
@@ -25,6 +21,10 @@ import {
   type DocumentScanInput,
   type OcrStatus,
 } from '@datacomvn/tiny-aero-ner';
+import {
+  DocumentCamera,
+  type DocumentPhoto,
+} from '@datacomvn/tiny-aero-ner/camera';
 import { formatDocType, formatGender } from '../labels.ts';
 import { DEFAULT_FLIGHT_DATE, DEFAULT_TODAY } from '../presets.ts';
 
@@ -163,6 +163,11 @@ export function OcrDemoTab() {
   const [progressText, setProgressText] = useState<string>('');
   const [pickerError, setPickerError] = useState<string>('');
   const [scanning, setScanning] = useState<boolean>(false);
+  /** Photos of the last scan, reused when the user retakes one of them. */
+  const [photos, setPhotos] = useState<readonly DocumentPhoto[]>([]);
+  const [cameraMode, setCameraMode] = useState<'capture' | 'retake' | null>(
+    null
+  );
 
   const ocrLinked = isOcrAvailable();
 
@@ -211,6 +216,13 @@ export function OcrDemoTab() {
       .filter((a) => a.uri?.trim())
       .map((a) => (a.width && a.height ? `${a.width}×${a.height}` : 'unknown'));
 
+    setPhotos(
+      assets.flatMap((a) =>
+        a.uri?.trim()
+          ? [{ uri: a.uri.trim(), width: a.width, height: a.height }]
+          : []
+      )
+    );
     setPickerError('');
     setScanning(true);
     setLiveSummary(null);
@@ -261,22 +273,15 @@ export function OcrDemoTab() {
     await runLiveScan('gallery', response.assets ?? []);
   };
 
-  const handleLaunchCamera = async () => {
+  const handleOpenCamera = () => {
     setPickerError('');
-    const response = await launchCamera({
-      mediaType: 'photo',
-      cameraType: 'back',
-      saveToPhotos: false,
-      assetRepresentationMode: 'current',
-    });
-    if (response.didCancel) return;
-    if (response.errorCode) {
-      setPickerError(
-        `Lỗi camera (${response.errorCode}): ${response.errorMessage ?? 'không rõ'}`
-      );
-      return;
-    }
-    await runLiveScan('camera', response.assets ?? []);
+    setCameraMode('capture');
+  };
+
+  const handleSubmitPhotos = async (next: readonly DocumentPhoto[]) => {
+    setCameraMode(null);
+    // The whole list is scanned again: front and back are merged across photos.
+    await runLiveScan('camera', next);
   };
 
   const handleOpenScanner = async () => {
@@ -437,7 +442,7 @@ export function OcrDemoTab() {
             </Text>
           </Pressable>
           <Pressable
-            onPress={handleLaunchCamera}
+            onPress={handleOpenCamera}
             disabled={scanning}
             style={[
               styles.actionBtn,
@@ -506,6 +511,15 @@ export function OcrDemoTab() {
             {liveSummary.results.map((res, idx) =>
               renderDocResult(res, `live-${idx}`)
             )}
+            {/* Shown after every scan, so the retake flow is easy to test. */}
+            {photos.length > 0 ? (
+              <Pressable
+                onPress={() => setCameraMode('retake')}
+                style={styles.scanBtn}
+              >
+                <Text style={styles.scanBtnText}>Chụp lại</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -556,6 +570,15 @@ export function OcrDemoTab() {
         </View>
         {renderDocResult(parsedPreset)}
       </View>
+
+      {cameraMode ? (
+        <DocumentCamera
+          mode={cameraMode}
+          initialPhotos={cameraMode === 'retake' ? photos : []}
+          onClose={() => setCameraMode(null)}
+          onSubmit={handleSubmitPhotos}
+        />
+      ) : null}
     </View>
   );
 }

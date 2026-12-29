@@ -99,6 +99,55 @@ const result = readPassengersFromXlsx(xlsxBytes, {
 
 - Zero `xlsx@0.18.5` dependency for untrusted uploads (`~4 KB` gzip `fflate`): supports `sharedStrings`, `inlineStr`, `1900`/`1904` serial dates (incl. Lotus leap-year bug), zip-bomb guards, contact-column denylisting, split `Họ | Đệm | Tên` / `First | Last` column joining, `needs_mapping` fallback, and strict CCCD leading-zero cross-validation.
 
+### Document Camera (`@datacomvn/tiny-aero-ner/camera`)
+
+Only apps that use this entry point need the camera packages:
+
+```sh
+yarn add react-native-vision-camera react-native-nitro-image react-native-safe-area-context
+cd ios && bundle exec pod install
+```
+
+A full-screen camera for CCCD and passports: one frame for both, thumbnail list
+(view, delete, drag to reorder), crop to the frame, and retaking one photo. It
+returns photos only; read them with `scanDocuments`.
+
+```tsx
+import { scanDocuments } from '@datacomvn/tiny-aero-ner';
+import {
+  DocumentCamera,
+  type DocumentPhoto,
+} from '@datacomvn/tiny-aero-ner/camera';
+
+const [mode, setMode] = useState<'capture' | 'retake' | null>(null);
+const [photos, setPhotos] = useState<readonly DocumentPhoto[]>([]);
+
+return mode ? (
+  <DocumentCamera
+    mode={mode} // 'retake' opens the list first, to replace one photo
+    initialPhotos={mode === 'retake' ? photos : []}
+    onClose={() => setMode(null)}
+    onSubmit={async (next) => {
+      setMode(null);
+      setPhotos(next);
+      const results = await scanDocuments(next.map((p) => p.uri));
+    }}
+  />
+) : null;
+```
+
+Optional props: `primaryColor` and `labels` (Vietnamese by default).
+
+The app must:
+
+- wrap itself in `SafeAreaProvider`;
+- add `NSCameraUsageDescription` to `Info.plist` and
+  `<uses-permission android:name="android.permission.CAMERA" />` to
+  `AndroidManifest.xml`. The component asks for the permission itself.
+
+The photos are temporary files of identity documents: delete or upload them
+according to your own data rules.
+
 ### OS-Native OCR & QR (Apple Vision / Android ML Kit Unbundled)
 
 ```ts

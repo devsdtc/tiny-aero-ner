@@ -6,12 +6,12 @@ Guidance for any agent working in `PassengerNER` (`@datacomvn/tiny-aero-ner` mon
 
 | Folder | Package | Role |
 |---|---|---|
-| `packages/react-native/` | `@datacomvn/tiny-aero-ner` | **Single unified library:** end-to-end C++20 Nitro Text NER (`parse()`, `parseAsync()`, `loadModel()`) **+ built-in pure-TS `.xlsx` Excel import (`readPassengersFromXlsx`, NO `/excel` subpath)** **+ OS-native OCR/QR (`scanDocument()`, `scanDocuments()`, `openDocumentScanner()`, Apple Vision / Android ML Kit unbundled only)** **+ pure-TS identity document parser (`parseIdDocument()`, `dedupeIdDocumentResults()`, also available at `/id-doc`)**. |
+| `packages/react-native/` | `@datacomvn/tiny-aero-ner` | **Single unified library:** end-to-end C++20 Nitro Text NER (`parse()`, `parseAsync()`, `loadModel()`) **+ built-in pure-TS `.xlsx` Excel import (`readPassengersFromXlsx`, NO `/excel` subpath)** **+ OS-native OCR/QR (`scanDocument()`, `scanDocuments()`, `openDocumentScanner()`, Apple Vision / Android ML Kit unbundled only)** **+ pure-TS identity document parser (`parseIdDocument()`, `dedupeIdDocumentResults()`, also available at `/id-doc`)** **+ document camera screen (`DocumentCamera` from `/camera`, `src/camera/`, on VisionCamera)**. |
 | `packages/react-native/example/` | `@datacomvn/tiny-aero-ner-example` | Yarn workspace bare React Native `0.89.1` app demonstrating all features (`Text NER`, `Excel`, `OCR / ID`, `Số liệu`). |
 
 ## Mandatory Sync Rule: Text NER ↔ Excel ↔ OCR/ID-Doc ↔ Example
 
-> **Every feature, breaking change, API/type update, or domain bug fix in `@datacomvn/tiny-aero-ner` MUST be audited across all shared modules (`cpp/`, `src/excel/`, `src/id-doc/`, `src/ocr/`, `ios/`, `android/`) and `example/` in the same commit.**
+> **Every feature, breaking change, API/type update, or domain bug fix in `@datacomvn/tiny-aero-ner` MUST be audited across all shared modules (`cpp/`, `src/excel/`, `src/id-doc/`, `src/ocr/`, `src/camera/`, `ios/`, `android/`) and `example/` in the same commit.**
 
 ### Sync Checklist
 
@@ -23,6 +23,7 @@ Guidance for any agent working in `PassengerNER` (`@datacomvn/tiny-aero-ner` mon
    - Keep `consumer-rules.pro` keeping `HybridTinyAeroNerOcr` for R8 release builds.
 3. **Subpath / Export hygiene**
    - Export Text NER, Excel, OCR, and id-doc helpers directly from `@datacomvn/tiny-aero-ner` (`src/index.tsx`).
+   - Export the document camera **only** from the `/camera` subpath (user decision), never from the root.
    - Keep `/id-doc` subpath only for pure-TS consumers wanting zero Nitro imports; **do NOT re-introduce a separate `/excel` subpath or split OCR back into a second npm package** unless explicitly requested.
 4. **Example app (`packages/react-native/example/`)**
    - Keep `Text NER`, `Excel`, `OCR / ID`, and `Số liệu` tabs updated whenever APIs or presets change.
@@ -32,6 +33,7 @@ Guidance for any agent working in `PassengerNER` (`@datacomvn/tiny-aero-ner` mon
 
 ## Hard Constraints (Do Not Violate)
 
+- Do **NOT** import `src/camera/` from `src/index.tsx` or any other module outside it: `react-native-vision-camera`, `react-native-nitro-image` and `react-native-safe-area-context` are **optional** peer dependencies. Keep `nitro.json` ignoring `**/node_modules/**` and `example/**`, or nitrogen generates their specs into this library.
 - Do **NOT** split OCR back into a separate package or create a `/excel` subpath.
 - Do **NOT** use `xlsx@0.18.5` to read untrusted uploaded files.
 - Do **NOT** feed raw OCR ID-document text into `model.pnr2`.

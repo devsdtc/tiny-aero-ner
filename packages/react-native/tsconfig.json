@@ -2,7 +2,8 @@
   "compilerOptions": {
     "rootDir": ".",
     "paths": {
-      "@datacomvn/tiny-aero-ner": ["./src/index"]
+      "@datacomvn/tiny-aero-ner": ["./src/index"],
+      "@datacomvn/tiny-aero-ner/camera": ["./src/camera/index"]
     },
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,

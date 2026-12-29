@@ -28,6 +28,8 @@
 | **Printed-Text Fallback** | Pure-TS (`src/id-doc/printed.ts`): triggers ONLY when QR & MRZ both fail (excludes CMND, driving licences, passports); extracts front fields + back `issueDate`/`issuePlace` (`Bộ Công an` / `Cục Cảnh sát QLHC về TTXH`); **always returns `status: 'review'` (`PRINTED_TEXT_FALLBACK`)**. When enriching a verified QR/MRZ card, optional printed fields (`placeOfOrigin`, `issuePlace`, printed `issueDate`/`expiryDate`) **always keep field-level `status: 'review'`** while QR/MRZ identity fields remain `accepted`; unkeyed back metadata merges ONLY for strict 2-photo batches (`1 CCCD + 1 back, 0 rejected`). `scanDocument()` retries at `3200 px` even when `2048 px` fell back to `ocr-text` and keeps the higher-ranked result; between printed-text readings, the one with the date of birth and more fields wins (`2.2.1`) | Handles covered/blurry QR & real-world back-side photos without risking silent wrong `accepted` fields or cross-card contamination |
 | **Excel Reader** | Pure-TS + `fflate` (`1900`/`1904` serial dates, zip-bomb guards, contact denylist, split-name join) exported directly from `@datacomvn/tiny-aero-ner` | ~8 KB vs `xlsx@0.18.5` CVEs; OTA-safe; 500 rows parsed in ~12 ms |
 
+**Document camera (ADR-014):** `DocumentCamera` is part of the unified package and exported only from `/camera`. It needs `react-native-vision-camera`, `react-native-nitro-image` and `react-native-safe-area-context` as optional peer dependencies, installed only by apps that use it.
+
 ## 3. Open Items to Verify on Real Hardware/Cards
 
 1. Exact QR field ordering beyond field `[7]` on Thẻ Căn cước 2024 (including under-14 cards).
