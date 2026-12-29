@@ -727,6 +727,85 @@ test('Printed-text fallback parses CCCD front when QR fails and ALWAYS returns r
   assert.equal(res.passenger?.fields.documentCode.status, 'review');
 });
 
+// Line layouts as Apple Vision and ML Kit return them; the card data is made up.
+const readFront = (textLines) =>
+  parseIdDocument({ qrPayloads: [], textLines }, OPTS);
+
+test('Printed CCCD: date of birth on its own line, below or above its label', () => {
+  const card = (dobLines) => [
+    'CĂN CƯỚC CÔNG DÂN',
+    'Số / No.: 001095123456',
+    'Họ và tên / Full name:',
+    'NGUYỄN VĂN AN',
+    ...dobLines,
+    'Giới tính / Sex: Nam Quốc tịch / Nationality: Việt Nam',
+    'Quê quán / Place of origin.',
+    'Đông Anh, Hà Nội, Việt Nam',
+    'Có giá trị đến 15/03/2035',
+    'Date of expiry',
+  ];
+  for (const dobLines of [
+    ['Ngày sinh / Date of birth:', '15/03/1995'],
+    ['15/03/1995', 'Ngày sinh / Date of birth:'],
+    ['15/03/1995'],
+    ['Ngày sinh / Date of birth: 15/O3/1995'],
+  ]) {
+    const res = readFront(card(dobLines));
+    assert.equal(res.passenger?.birthday, '1995-03-15', dobLines.join(' | '));
+    assert.equal(res.passenger?.expiryDate, '2035-03-15');
+    assert.equal(res.passenger?.placeOfOrigin, 'Đông Anh, Hà Nội, Việt Nam');
+    assert.equal(res.status, 'review');
+  }
+  // The expiry date is never taken as the date of birth.
+  const noDob = readFront(card(['Ngày sinh / Date of birth:']));
+  assert.equal(noDob.passenger?.birthday, undefined);
+  assert.equal(noDob.passenger?.expiryDate, '2035-03-15');
+});
+
+test('Printed CCCD: ML Kit misreadings of headings, labels and small digits', () => {
+  const res = readFront([
+    'CĂN CUƯỚC CÔNG DÂN',
+    'Citizen ldentity CardO',
+    'Số I No. 001095123456',
+    'Ho và tên / Full name.',
+    'NGUYỄN CÔNG HÒA.',
+    'Ngày sinh / Date of birth: 09/03/1995',
+    'Quê quán',
+    'IPlace of origin:',
+    'Đông Anh, Hà Nội, Việt Nam',
+    'co giá uị đếnog/03/2O35',
+  ]);
+  assert.equal(res.passenger?.fullName, 'NGUYEN CONG HOA');
+  assert.equal(res.passenger?.originalFullName, 'NGUYỄN CÔNG HÒA');
+  assert.equal(res.passenger?.birthday, '1995-03-09');
+  assert.equal(res.passenger?.expiryDate, '2035-03-09');
+  assert.equal(res.passenger?.placeOfOrigin, 'Đông Anh, Hà Nội, Việt Nam');
+});
+
+test('Printed CCCD: headings and labels are never the passenger name', () => {
+  const res = readFront([
+    'Họ và tên / Full name:',
+    'Citizen Identity Card',
+    'NGUYỄN VĂN AN',
+    'Ngày sinh / Date of birth: 15/03/1995',
+    'Số / No.: 001095123456',
+    'CĂN CƯỚC CÔNG DÂN',
+  ]);
+  assert.equal(res.passenger?.fullName, 'NGUYEN VAN AN');
+});
+
+test('Back side: two date labels in a row do not swap issue and expiry dates', () => {
+  const res = readFront([
+    'Ngày, tháng, năm cấp / Date of issue:',
+    'Ngày, tháng, năm hết hạn / Date of expiry:',
+    '10/05/2021',
+    '15/03/2035',
+    'Nơi cấp: Bộ Công an',
+  ]);
+  assert.equal(res.passenger?.expiryDate, undefined);
+  assert.equal(res.passenger?.issuePlace, 'Bộ Công an');
+});
+
 test('Back-side Vietnamese issue date enriches MRZ and merges with front printed/QR scan', () => {
   const [l1, l2, l3] = makeTd1({
     country: 'VNM',

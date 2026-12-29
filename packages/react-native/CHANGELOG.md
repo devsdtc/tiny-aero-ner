@@ -4,6 +4,22 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-29
+
+Reads the date of birth from CCCD photos whose QR is covered or unreadable. Function signatures do not change.
+
+### Upgrading from 2.2.0
+- **An OTA update is enough:** only TypeScript code changed. `getEngineInfo().version` keeps reporting `2.2.0` until the next native build.
+- **Coming from 2.1.1 or older,** rebuild the native app and follow the 2.2.0 steps below.
+
+### Fixed
+- **CCCD photo without a readable QR, missing date of birth:** Apple Vision often returns `Date of birth:` and `15/03/1995` as two lines, and the parser took the slashes in the date for another label. The date is now read below its label, above it (tilted cards), or elsewhere on the card when its year matches the CCCD number.
+- **Best of several readings:** a photo is read as taken, straightened, and sometimes again at a higher resolution. Between printed-text readings, the one with the date of birth and more fields now wins; before, the first one stayed even when it had no date of birth.
+- **Card not recognized or wrong name:** `ldentity`, `CUƯỚC` and `Full name.` no longer make the scan fail, and headings such as `Citizen Identity Card` are no longer returned as the passenger name.
+- **Missing expiry date on Android:** ML Kit reads the small print as `đếnog/03/2O35`. Such dates are repaired, and the expiry date is also found without its label because it falls on the birthday at age 14, 25, 40 or 60.
+
+Fields read from printed text still always go to `review`.
+
 ## [2.2.0] - 2026-12-28
 
 New v2 Text NER model (`v3.2`), trained on dates of birth typed without separators. Function signatures do not change.

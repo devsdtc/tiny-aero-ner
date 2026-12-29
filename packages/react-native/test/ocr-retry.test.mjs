@@ -197,3 +197,25 @@ test('on a tie the MRZ model wins, unless its name row has digits', async () => 
   const ocr = await scan(clean, 'PANG<<QUOC<HUXNG<<<<<<<<<2<222');
   assert.equal(ocr.passenger?.fullName, 'DANG QUOC HUONG');
 });
+
+test('printed text: the reading with the date of birth wins, in both passes', async () => {
+  const noDob = [
+    'CĂN CƯỚC CÔNG DÂN',
+    'Số / No.: 001095123456',
+    'Họ và tên / Full name: NGUYỄN VĂN AN',
+  ];
+  const full = [...noDob, 'Ngày sinh / Date of birth: 15/03/1995'];
+  const flat = await scanOnce({ textLines: noDob, flatTextLines: full });
+  assert.equal(flat.passenger?.birthday, '1995-03-15');
+
+  // A larger retry that misses the date does not replace the first reading.
+  responder = (_uri, dim) =>
+    JSON.stringify({
+      width: dim,
+      height: 1000,
+      qrPayloads: [],
+      textLines: dim === 2048 ? full : noDob,
+    });
+  const retried = await scanDocument('file:///tmp/front3.heic', OPTS);
+  assert.equal(retried.passenger?.birthday, '1995-03-15');
+});

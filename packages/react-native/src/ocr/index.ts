@@ -104,10 +104,38 @@ function rankDocumentResult(res: DocumentResult): number {
   return 1;
 }
 
-/** Higher rank wins, then fewer reasons to review; on a tie the earlier reading stays. */
+/**
+ * How much a printed-text reading found. The date of birth weighs most, unless it
+ * contradicts the CCCD number. QR and MRZ readings are not compared this way:
+ * there the check digits decide.
+ */
+function countPrintedFields(res: DocumentResult): number {
+  const p = res.passenger;
+  if (res.source !== 'ocr-text' || !p) {
+    return 0;
+  }
+  const hasBirthday =
+    p.birthday && !res.reasons.includes('CCCD_DOB_MISMATCH') ? 10 : 0;
+  return (
+    hasBirthday +
+    [p.gender, p.expiryDate, p.issueDate, p.issuePlace, p.placeOfOrigin].filter(
+      Boolean
+    ).length
+  );
+}
+
+/** Positive when `a` is the better reading of the same photo. */
+function compareReadings(a: DocumentResult, b: DocumentResult): number {
+  return (
+    rankDocumentResult(a) - rankDocumentResult(b) ||
+    countPrintedFields(a) - countPrintedFields(b)
+  );
+}
+
+/** The better reading wins, then fewer reasons to review; on a tie the earlier one stays. */
 function pickBest(results: readonly DocumentResult[]): DocumentResult {
   return results.reduce((best, next) => {
-    const diff = rankDocumentResult(next) - rankDocumentResult(best);
+    const diff = compareReadings(next, best);
     const isBetter =
       diff > 0 || (diff === 0 && next.reasons.length < best.reasons.length);
     return isBetter ? next : best;
@@ -213,7 +241,7 @@ export async function scanDocument(
 
   if (shouldRetry) {
     const second = await runOnce(retryMaxDimension);
-    if (rankDocumentResult(second.result) >= rankDocumentResult(first.result)) {
+    if (compareReadings(second.result, first.result) >= 0) {
       return second.result;
     }
   }

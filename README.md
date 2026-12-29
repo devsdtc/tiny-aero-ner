@@ -12,11 +12,12 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
      - **`models/hiersepcnn-v2/model.pnr2`** (`529,212 B` ≈ `516.8 KB` INT8, **472,946** params, 4 heads gồm `doc_type_head`, **Track A `v3.2`**, SHA-256 `b4213b66...9fb2`).
      - **`models/hiersepcnn-v1/model.pnr2`** (`135,924 B` ≈ `132.7 KB` INT8, **107,423** params, 3 heads, giữ cho tương thích ngược & `PureTS`).
   4. **`src/` + `neural/` + `training/` + `scripts/` + `data/`** — Nghiên cứu, `Rule v0.5` (`src/hybrid.ts`, mặc định an toàn `0 KB` model), `Dual-Track Guard` (`src/neural/disagreement.ts`), và pipeline huấn luyện/đánh giá/kiểm thử.
+- **Mới trong bản `2.2.1`:** ảnh CCCD không đọc được QR nay ra được ngày sinh khi OCR tách nhãn và ngày thành hai dòng, và ngày hết hạn trên Android. Chỉ sửa TypeScript, cập nhật OTA từ `2.2.0` là đủ.
 - **Mới trong bản `2.2.0`:** model **`v3.2`** được train thêm để đọc ngày sinh không có dấu ngăn cách, gồm cả `18 03 1999` ([ADR-013](docs/research/05-decision-log-and-escalation-criteria.md)). App cần build lại native và thay file `model.pnr2` mới.
 - **Mới trong bản `2.1.1`:** đọc ngày sinh viết liền (`18031999`, `180399`, `18032k1`), không đổi model ([ADR-012](docs/research/05-decision-log-and-escalation-criteria.md)).
 - **Mới trong bản `2.1.0`** (chi tiết và lưu ý nâng cấp ở [CHANGELOG](packages/react-native/CHANGELOG.md)): Text NER nhanh hơn khoảng `3.2x`, thêm luật `review` ([ADR-009](docs/research/05-decision-log-and-escalation-criteria.md)), tự điền giới tính theo CCCD (ADR-010), nắn phẳng giấy tờ và model dòng MRZ (ADR-011), sửa lỗi quét ảnh trên bản Android bật R8.
 - **Tình trạng kiểm chứng (2026-12-28):**
-  - Tests: `60/60` ở thư mục gốc (8 suites, `TZ=UTC` & `TZ=America/New_York`), `58/58` ở `packages/react-native`; `yarn typecheck && yarn lint && yarn prepare` 0 lỗi / 0 cảnh báo.
+  - Tests: `60/60` ở thư mục gốc (8 suites, `TZ=UTC` & `TZ=America/New_York`), `63/63` ở `packages/react-native`; `yarn typecheck && yarn lint && yarn prepare` 0 lỗi / 0 cảnh báo.
   - C++20: test parser, kernel và bộ đọc MRZ sạch với `ASan+UBSan`; Tokenizer C++ ↔ TS khớp `100.000%` (`984/984 msgs`, `43,041` tokens, đo trên bản `2.0.0`); 4-head parity `100.000%` xác minh trên nền `aab36a7`.
   - App mẫu đã chạy trên iPhone 18 Pro Max Simulator và máy ảo Android 17 (Debug, Release, Release + R8).
   - **Chưa kiểm:** điện thoại thật, giấy tờ thật, việc tải model ML Kit qua Play Store và màn quét của Google.
@@ -64,7 +65,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
 |---|---|
 | **`v1` (`1.0.x`)** *(npm hiện có `1.0.0`)* | **Text NER** nhập nhanh hành khách (Zalo/Messenger, paste nhiều tin, bảng text, GDS/PNR). |
 | **`v1-extend`** *(model `.pnr2` hoán đổi trên `1.x`)* | Bổ sung tách **thông tin liên lạc** (tên, SĐT, email) và **thông tin xuất hóa đơn** (tên công ty, MST, địa chỉ, email hóa đơn) qua cùng `loadModel()` + `parse()`. |
-| **`v2` (`2.x`, bản hiện tại `2.2.0`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
+| **`v2` (`2.x`, bản hiện tại `2.2.1`)** | **1 package duy nhất `@datacomvn/tiny-aero-ner`** gộp trọn **Text NER C++20 + import Excel `.xlsx` (`fflate`) + OCR/QR native siêu nhẹ** (Apple Vision `~0 KB` / Android ML Kit unbundled `~0.46 MB`, nắn phẳng giấy tờ, model dòng MRZ `~0.6 MB`) + parser QR/MRZ thuần TS (CCCD 2021, Căn cước 2024, hộ chiếu VN & quốc tế). |
 | **`v2-extend`** *(model `.pnr2` hoán đổi trên `2.x`)* | Bổ sung tách **thông tin liên lạc** và **thông tin xuất hóa đơn** cho luồng `v2`. |
 
 > **Chiến lược phân phối & định hướng phát triển (chốt cuối cùng):**

@@ -27,12 +27,23 @@ export interface ParsedPrintedVietnameseId extends PrintedCardMetadata {
 }
 
 // Hermes-safe non-lookbehind match (`Có giá trị đến22/02/2031` has no space before date).
-const SLASH_DATE_RE = /(?:^|\D)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:\D|$)/;
+const SLASH_DATE_RE =
+  /(?:^|\D)(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4})(?:\D|$)/;
+/**
+ * ML Kit reads digits of the small expiry date as letters (`đếnog/03/2O35`).
+ * Only `dd/mm/yyyy` counts, and the result still has to be a real date.
+ */
+const LOOKALIKE_DATE_RE =
+  /([\dOoQDgqlI]{2})\/([\dOoQDgqlI]{2})\/([\dOoQDgqlI]{4})(?![\dA-Za-z])/;
+
+/** Ages at which Vietnamese ID cards expire. */
+const CARD_EXPIRY_AGES = [14, 25, 40, 60];
+
 const VN_LONG_DATE_RE =
   /NGAY\s+(\d{1,2})\s+THANG\s+(\d{1,2})\s+NAM\s+(\d{4})(?:\D|$)/;
 
 const STOP_LABEL_RE =
-  /\b(NOI\s+THUONG\s+TRU|NOI\s+CU\s+TRU|NOI\s+DANG\s+KY\s+KHAI\s+SINH|PLACE\s+OF\s+RESIDENCE|PLACE\s+OF\s+BIRTH|CO\s+GIA\s+TRI|DATE\s+OF\s+EXPIRY|NGAY\s+HET\s+HAN|NGAY\s+SINH|DATE\s+OF\s+BIRTH|NGAY\s+CAP|DATE\s+OF\s+ISSUE|NOI\s+CAP|PLACE\s+OF\s+ISSUE|GIOI\s+TINH|SEX|QUOC\s+TICH|NATIONALITY|QUE\s+QUAN|PLACE\s+OF\s+ORIGIN|DAC\s+DIEM|PERSONAL\s+IDENTIFICATION|HO\s+VA\s+TEN|FULL\s+NAME|SO\s+DINH\s+DANH|SO\s+NO)\b/;
+  /\b(NOI\s+THUONG\s+TRU|NOI\s+CU\s+TRU|NOI\s+DANG\s+KY\s+KHAI\s+SINH|PLACE\s+OF\s+RESIDENCE|PLACE\s+OF\s+BIRTH|CO\s+GIA\s+TRI|DATE\s+OF\s+EXPIRY|NGAY\s+HET\s+HAN|NGAY\s+SINH|DATE\s+OF\s+BIRTH|NGAY\s+CAP|DATE\s+OF\s+ISSUE|NOI\s+CAP|PLACE\s+OF\s+ISSUE|GIOI\s+TINH|SEX|QUOC\s+TICH|NATIONALITY|QUE\s+QUAN|PLACE\s+OF\s+ORIGIN|DAC\s+DIEM|PERSONAL\s+IDENTIFICATION|HO\s+VA\s+TEN|FULL\s+NAME|SO\s+DINH\s+DANH|SO\s+(?:I\s+)?NO)\b/;
 
 const PASSPORT_MARKER_RE =
   /\b(HO\s+CHIEU|PASSPORT|PASSEPORT|XUAT\s+NHAP\s+CANH|IMMIGRATION)\b/;
@@ -42,6 +53,10 @@ const EXCLUDED_DOC_RE =
 
 const NON_ISSUE_DATE_LINE_RE =
   /\b(SINH|BIRTH|HET\s+HAN|EXPIRY|EXPIRES|GIA\s+TRI)\b/;
+
+/** Printed headings, which OCR can place next to the name label on a turned photo. */
+const CARD_HEADING_RE =
+  /\b(CONG\s+HOA\s+XA\s+HOI|DOC\s+LAP\s+TU\s+DO|SOCIALIST\s+REPUBLIC|INDEPENDENCE\s+FREEDOM|CAN\s+CU+OC|[IL]DENTITY\s+CARD)\b/;
 
 function parseAnyCivilDate(raw: string): string | undefined {
   const slash = raw.match(SLASH_DATE_RE);
@@ -59,6 +74,16 @@ function parseAnyCivilDate(raw: string): string | undefined {
     const yyyy = longMatch[3]!;
     return parseDdMmYyyy(`${dd}${mm}${yyyy}`) ?? undefined;
   }
+  const lookalike = raw.match(LOOKALIKE_DATE_RE);
+  if (lookalike) {
+    const digits = lookalike
+      .slice(1)
+      .join('')
+      .replace(/[OoQD]/g, '0')
+      .replace(/[gq]/g, '9')
+      .replace(/[lI]/g, '1');
+    return parseDdMmYyyy(digits) ?? undefined;
+  }
   return undefined;
 }
 
@@ -67,7 +92,11 @@ function cleanAfterColonOrLabel(line: string, labelPattern: RegExp): string {
   if (colonIdx !== -1) {
     return line.slice(colonIdx + 1).trim();
   }
-  return line.replace(labelPattern, '').trim();
+  // OCR also reads the colon as a dot (`Full name.`).
+  return line
+    .replace(labelPattern, '')
+    .replace(/^[\s.,:;/-]+/, '')
+    .trim();
 }
 
 /**
@@ -85,6 +114,136 @@ function normalizePrintedNationality(raw: string): 'VNM' | undefined {
 function isLikelyLabelLine(line: string): boolean {
   const folded = foldAsciiLettersUpper(line);
   return STOP_LABEL_RE.test(folded) || line.includes('/');
+}
+
+/** Date printed on a line of its own. The slashes in `15/03/1995` do not make it a label. */
+function parseUnlabelledDate(line: string | undefined): string | undefined {
+  const rest = line?.replace(SLASH_DATE_RE, '').replace(LOOKALIKE_DATE_RE, '');
+  if (!line || /[\dA-Z]/.test(foldAsciiUpper(rest ?? ''))) {
+    return undefined;
+  }
+  return parseAnyCivilDate(line);
+}
+
+/** Which date a label line asks for, when the date itself is not on that line. */
+function emptyDateLabel(line: string | undefined): string | undefined {
+  if (!line || parseAnyCivilDate(line)) {
+    return undefined;
+  }
+  const folded = foldAsciiUpper(line);
+  if (/\b(SINH|BIRTH)\b/.test(folded)) {
+    return 'birth';
+  }
+  if (/\b(HET\s+HAN|EXPIRY|GIA\s+TRI)\b/.test(folded)) {
+    return 'expiry';
+  }
+  return isIssueDateLabel(folded) ? 'issue' : undefined;
+}
+
+/** Date next to its label: on the same line, or alone on the line below. */
+function dateAtLabel(
+  lines: readonly string[],
+  index: number
+): string | undefined {
+  const inline = parseAnyCivilDate(lines[index]!);
+  if (inline) {
+    return inline;
+  }
+  // Two different labels in a row: the date below belongs to the first one.
+  const above = emptyDateLabel(lines[index - 1]);
+  if (above && above !== emptyDateLabel(lines[index])) {
+    return undefined;
+  }
+  const next = lines[index + 1]?.trim();
+  return (
+    parseUnlabelledDate(next) ??
+    (next && !isLikelyLabelLine(next) ? parseAnyCivilDate(next) : undefined)
+  );
+}
+
+/**
+ * OCR often splits `Date of birth:` and the date into two lines, and on a tilted
+ * card the date can come first or a few lines away. The CCCD number holds the
+ * birth year, so it tells the date of birth from the expiry date.
+ */
+function findBirthday(
+  lines: readonly string[],
+  birthYear: number | undefined,
+  otherDates: readonly (string | undefined)[]
+): string | undefined {
+  const isBirthYear = (iso: string | undefined): iso is string =>
+    iso !== undefined && Number(iso.slice(0, 4)) === birthYear;
+
+  const labelIdx = lines.findIndex((line) =>
+    /\b(NGAY\s+SINH|DATE\s+OF\s+BIRTH)\b/.test(foldAsciiUpper(line))
+  );
+  let atLabel: string | undefined;
+  if (labelIdx !== -1) {
+    atLabel = dateAtLabel(lines, labelIdx);
+    if (isBirthYear(atLabel)) {
+      return atLabel;
+    }
+  }
+
+  const candidates = new Set(
+    lines
+      .map(parseUnlabelledDate)
+      .filter(isBirthYear)
+      .filter((iso) => !otherDates.includes(iso))
+  );
+  if (candidates.size === 1) {
+    return [...candidates][0];
+  }
+  return otherDates.includes(atLabel) ? undefined : atLabel;
+}
+
+/** The expiry date falls on the birthday, so it is found even when its label is misread. */
+function findExpiryDate(
+  lines: readonly string[],
+  birthday: string
+): string | undefined {
+  const birthYear = Number(birthday.slice(0, 4));
+  return lines
+    .map(parseAnyCivilDate)
+    .find(
+      (iso) =>
+        iso?.slice(4) === birthday.slice(4) &&
+        CARD_EXPIRY_AGES.includes(Number(iso.slice(0, 4)) - birthYear)
+    );
+}
+
+/**
+ * The line below the label, or the closest all-capitals line after it when OCR
+ * put a heading or another label in between.
+ */
+function findFullName(
+  lines: readonly string[],
+  index: number
+): string | undefined {
+  const isName = (value: string): boolean => {
+    const folded = foldAsciiLettersUpper(value);
+    return (
+      folded.length >= 2 &&
+      !/\d/.test(value) &&
+      !STOP_LABEL_RE.test(folded) &&
+      !CARD_HEADING_RE.test(folded)
+    );
+  };
+  const value = extractInlineOrNextValue(
+    lines,
+    index,
+    /^(.*?(?:họ\s*và\s*tên(?:\s*\/\s*full\s*name)?|full\s*name)\s*[:/-]*)/i
+  );
+  if (value && isName(value)) {
+    return value;
+  }
+  return lines
+    .slice(index + 1, index + 5)
+    .map((line) => line.trim())
+    .find(
+      (line) =>
+        line.includes(' ') && line === line.toUpperCase() && isName(line)
+    );
 }
 
 function isIssueDateLabel(folded: string): boolean {
@@ -126,9 +285,9 @@ function hasVietnameseCardMarkers(textLines: readonly string[]): boolean {
   return (
     joined.includes('CAN CUOC CONG DAN') ||
     joined.includes('THE CAN CUOC') ||
-    joined.includes('CITIZEN IDENTITY CARD') ||
-    joined.includes('IDENTITY CARD') ||
-    /\bCAN\s+CUOC\b/.test(joined)
+    // OCR reads `Identity` as `ldentity` and `CƯỚC` as `CUƯỚC`.
+    /\b[IL]DENTITY\s+CARD/.test(joined) ||
+    /\bCAN\s+CU+OC\b/.test(joined)
   );
 }
 
@@ -196,23 +355,13 @@ export function extractPrintedCardMetadata(
       /\b(CO\s+GIA\s+TRI|DATE\s+OF\s+EXPIRY|NGAY\s+HET\s+HAN)\b/.test(folded) &&
       !/\b(NGAY\s+CAP|DATE\s+OF\s+ISSUE)\b/.test(folded)
     ) {
-      const inlineDate = parseAnyCivilDate(line);
-      if (inlineDate) {
-        expiryDate = inlineDate;
-      } else if (nextLine && !isLikelyLabelLine(nextLine)) {
-        expiryDate = parseAnyCivilDate(nextLine);
-      }
+      expiryDate = dateAtLabel(textLines, i);
     }
 
     if (!issueDate && isIssueDateLabel(folded)) {
-      const inlineDate = parseAnyCivilDate(line);
-      if (inlineDate) {
-        issueDate = inlineDate;
-      } else if (nextLine && !isLikelyLabelLine(nextLine)) {
-        // Stop lookahead at any label line so two stacked labels can never steal
-        // the following expiry/DOB date into `issueDate`.
-        issueDate = parseAnyCivilDate(nextLine);
-      }
+      // Never looks past another label, so two stacked labels cannot steal the
+      // following expiry/DOB date into `issueDate`.
+      issueDate = dateAtLabel(textLines, i);
     }
 
     if (!issuePlace && /\b(NOI\s+CAP|PLACE\s+OF\s+ISSUE)\b/.test(folded)) {
@@ -248,7 +397,7 @@ export function extractPrintedCardMetadata(
     if (!placeOfOrigin && /\b(QUE\s+QUAN|PLACE\s+OF\s+ORIGIN)\b/.test(folded)) {
       const inline = line
         .replace(
-          /^.*?(?:quê\s*quán(?:\s*\/\s*place\s+of\s+origin)?|place\s+of\s+origin)\s*[:/-]*/i,
+          /^.*?(?:quê\s*quán(?:\s*[/|Il]?\s*place\s+of\s+[a-z]+)?|place\s+of\s+origin)[\s.,:;/-]*/i,
           ''
         )
         .trim();
@@ -265,6 +414,9 @@ export function extractPrintedCardMetadata(
       }
       for (let j = startIdx; j < Math.min(textLines.length, i + 3); j += 1) {
         const candidate = textLines[j]!.trim();
+        if (/PLACE\s+OF\s+O/.test(foldAsciiLettersUpper(candidate))) {
+          continue; // The English half of this label, on its own line.
+        }
         if (!candidate || isLikelyLabelLine(candidate)) {
           break;
         }
@@ -359,7 +511,6 @@ export function parsePrintedVietnameseId(
 
   let documentCode: string | undefined;
   let originalFullName: string | undefined;
-  let birthday: string | undefined;
   let gender: IdDocGender | undefined;
 
   for (let i = 0; i < textLines.length; i += 1) {
@@ -378,23 +529,10 @@ export function parsePrintedVietnameseId(
     }
 
     if (!originalFullName && /\b(HO\s+VA\s+TEN|FULL\s+NAME)\b/.test(folded)) {
-      const val = extractInlineOrNextValue(
-        textLines,
-        i,
-        /^(.*?(?:họ\s*và\s*tên(?:\s*\/\s*full\s*name)?|full\s*name)\s*[:/-]*)/i
-      );
-      if (val && foldAsciiLettersUpper(val).length >= 2) {
-        originalFullName = val.replace(/\s+/g, ' ').trim();
-      }
-    }
-
-    if (!birthday && /\b(NGAY\s+SINH|DATE\s+OF\s+BIRTH)\b/.test(folded)) {
-      const inlineDate = parseAnyCivilDate(line);
-      if (inlineDate) {
-        birthday = inlineDate;
-      } else if (nextLine && !isLikelyLabelLine(nextLine)) {
-        birthday = parseAnyCivilDate(nextLine);
-      }
+      originalFullName = findFullName(textLines, i)
+        ?.replace(/\s+/g, ' ')
+        .replace(/[\s.,:;]+$/, '')
+        .trim();
     }
 
     if (!gender && /\b(GIOI\s+TINH|SEX)\b/.test(folded)) {
@@ -428,6 +566,14 @@ export function parsePrintedVietnameseId(
 
   const reasons: IdDocReasonCode[] = ['PRINTED_TEXT_FALLBACK'];
   const inspection = inspectCccdNumber(documentCode);
+  const meta = extractPrintedCardMetadata(textLines);
+  const birthday = findBirthday(textLines, inspection.birthYear, [
+    meta.issueDate,
+    meta.expiryDate,
+  ]);
+  const expiryDate =
+    meta.expiryDate ??
+    (birthday ? findExpiryDate(textLines, birthday) : undefined);
   if (!inspection.validProvince) {
     reasons.push('CCCD_UNKNOWN_PROVINCE');
   }
@@ -446,7 +592,6 @@ export function parsePrintedVietnameseId(
     reasons.push('CCCD_GENDER_MISMATCH');
   }
 
-  const meta = extractPrintedCardMetadata(textLines);
   const { surname, givenName } = splitName(fullName);
 
   return {
@@ -460,7 +605,7 @@ export function parsePrintedVietnameseId(
     nationality: meta.nationality ?? 'VNM',
     ...(meta.issueDate !== undefined ? { issueDate: meta.issueDate } : {}),
     ...(meta.issuePlace !== undefined ? { issuePlace: meta.issuePlace } : {}),
-    ...(meta.expiryDate !== undefined ? { expiryDate: meta.expiryDate } : {}),
+    ...(expiryDate !== undefined ? { expiryDate } : {}),
     ...(meta.placeOfOrigin !== undefined
       ? { placeOfOrigin: meta.placeOfOrigin }
       : {}),
