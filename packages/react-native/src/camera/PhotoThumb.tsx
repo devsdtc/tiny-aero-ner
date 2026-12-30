@@ -8,7 +8,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { NativeNitroImage } from 'react-native-nitro-image';
 import type { DocumentCameraLabels, StripPhoto } from './types';
 
 export const THUMB_WIDTH = 92;
@@ -33,7 +32,7 @@ export function PhotoThumb(props: {
   readonly onPressOut: () => void;
   readonly onDelete: () => void;
 }) {
-  const { uri, thumb } = props.photo;
+  const uri = props.photo.thumbUri ?? props.photo.uri;
   return (
     <Slot x={props.x} dragging={props.dragging}>
       <Pressable
@@ -50,14 +49,8 @@ export function PhotoThumb(props: {
           ],
         ]}
       >
-        {thumb ? (
-          <NativeNitroImage
-            image={thumb}
-            resizeMode="cover"
-            style={styles.image}
-          />
-        ) : uri ? (
-          <Image source={{ uri }} style={styles.image} />
+        {uri ? (
+          <Image source={{ uri }} fadeDuration={0} style={styles.image} />
         ) : (
           <ActivityIndicator color="#FFFFFF" style={styles.image} />
         )}

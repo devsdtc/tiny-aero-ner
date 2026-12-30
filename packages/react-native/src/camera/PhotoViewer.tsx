@@ -1,5 +1,4 @@
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
-import { NativeNitroImage } from 'react-native-nitro-image';
 import { RoundButton } from './RoundButton';
 import type { StripPhoto } from './types';
 
@@ -10,14 +9,13 @@ export function PhotoViewer(props: {
   readonly top: number;
   readonly onClose: () => void;
 }) {
-  const { uri, thumb } = props.photo;
+  const uri = props.photo.uri ?? props.photo.thumbUri;
   return (
     <View style={styles.viewer}>
       {uri ? (
-        <Image source={{ uri }} resizeMode="contain" style={styles.image} />
-      ) : thumb ? (
-        <NativeNitroImage
-          image={thumb}
+        <Image
+          source={{ uri }}
+          fadeDuration={0}
           resizeMode="contain"
           style={styles.image}
         />

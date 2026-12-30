@@ -4,6 +4,14 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **`DocumentCamera` shows its photos from files, not from native bitmaps.** Bitmaps are freed as soon as the preview is written, so a closing screen can no longer draw a freed one (the cause behind the 2.3.1 and 2.3.2 fixes). Preview files are deleted when the screen closes and never reach the app.
+
+### Upgrading from 2.5.0
+
+- JavaScript only: nothing to rebuild. The camera still needs `react-native-nitro-image`, which VisionCamera requires.
+
 ## [2.5.0] - 2026-12-29
 
 ### Fixed

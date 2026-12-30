@@ -1,5 +1,3 @@
-import type { Image as NativeImage } from 'react-native-nitro-image';
-
 /** A photo taken by (or given to) `DocumentCamera`. */
 export interface DocumentPhoto {
   /**
@@ -42,8 +40,8 @@ export interface StripPhoto {
   readonly id: string;
   /** Missing while the shot is still being cropped and saved. */
   readonly uri?: string;
-  /** In-memory preview shown until the file is ready. */
-  readonly thumb?: NativeImage;
+  /** Small preview file, ready before `uri`. Never handed to the app. */
+  readonly thumbUri?: string;
   readonly width?: number;
   readonly height?: number;
 }

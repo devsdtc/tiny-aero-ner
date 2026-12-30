@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Image } from 'react-native-nitro-image';
 import type { CameraPhotoOutput, Photo } from 'react-native-vision-camera';
 import { SHOT } from './CameraLayer';
 import { cropToFrame, saveCard, type Rect, type Size } from './cropCard';
@@ -34,7 +35,7 @@ export function useShots(
     createPhotoSession((uris) => photoStore().deleteCameraPhotos(uris))
   );
 
-  // Closing the screen deletes what was not submitted and frees the previews.
+  // Closing the screen deletes what was not submitted, previews included.
   useEffect(() => {
     session.open();
     return () => session.close();
@@ -64,13 +65,7 @@ export function useShots(
     try {
       const photo = await output.capturePhoto(SHOT, {
         onPreviewImageAvailable: (preview) => {
-          cropToFrame(preview, frame, view)
-            .then((thumb) => {
-              if (thumb && session.addImage(thumb)) patchPhoto(id, { thumb });
-            })
-            // The saved file still provides the thumbnail.
-            .catch(() => {})
-            .finally(() => preview.dispose());
+          savePreview(id, preview, frame, view);
         },
       });
       // One at a time: a decoded 12 MP photo takes about 48 MB.
@@ -83,6 +78,34 @@ export function useShots(
       undo();
     } finally {
       setCapturing(false);
+    }
+  };
+
+  /** Writes the small preview, shown while the full photo is being saved. */
+  const savePreview = async (
+    id: string,
+    preview: Image,
+    frame: Rect,
+    view: Size
+  ) => {
+    let thumb: Image | null = null;
+    try {
+      thumb = await cropToFrame(preview, frame, view);
+      if (!thumb) return;
+      const path = photoStore().createCameraPhotoPath();
+      const thumbUri = `file://${path}`;
+      try {
+        await thumb.saveToFileAsync(path, 'jpg', 80);
+        patchPhoto(id, { thumbUri });
+      } finally {
+        // Also after a failure: it can leave a partial file.
+        session.addFile(thumbUri);
+      }
+    } catch {
+      // The full photo still provides the thumbnail.
+    } finally {
+      thumb?.dispose();
+      preview.dispose();
     }
   };
 

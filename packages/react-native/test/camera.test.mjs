@@ -5,53 +5,32 @@ import { createPhotoSession } from '../lib/module/camera/photoSession.js';
 
 const setup = () => {
   const deleted = [];
-  const disposed = [];
-  const session = createPhotoSession(
-    (uris) => deleted.push(...uris),
-    (task) => task()
-  );
-  const image = (name) => ({ dispose: () => disposed.push(name) });
+  const session = createPhotoSession((uris) => deleted.push(...uris));
   session.open();
-  return { session, deleted, disposed, image };
+  return { session, deleted };
 };
 
 test('closing without submitting deletes every photo of the screen', () => {
-  const { session, deleted, disposed, image } = setup();
+  const { session, deleted } = setup();
   session.addFile('a');
   session.addFile('b');
-  session.addImage(image('thumb'));
   session.close();
   assert.deepEqual(deleted, ['a', 'b']);
-  assert.deepEqual(disposed, ['thumb']);
 });
 
-test('photos handed to the app are kept, the others are deleted', () => {
+test('photos handed to the app are kept, previews and the others are deleted', () => {
   const { session, deleted } = setup();
-  ['a', 'b', 'c'].forEach((uri) => session.addFile(uri));
+  ['a', 'a-preview', 'b', 'c'].forEach((uri) => session.addFile(uri));
   session.handOver(['a', 'b']);
   session.close();
-  assert.deepEqual(deleted, ['c']);
+  assert.deepEqual(deleted, ['a-preview', 'c']);
 });
 
-test('results that arrive after closing are released at once', () => {
-  const { session, deleted, disposed, image } = setup();
+test('files that arrive after closing are deleted at once', () => {
+  const { session, deleted } = setup();
   session.close();
   session.addFile('late');
-  assert.equal(session.addImage(image('late thumb')), false);
   assert.deepEqual(deleted, ['late']);
-  assert.deepEqual(disposed, ['late thumb']);
-});
-
-test('a frozen image that throws does not stop the others being freed', () => {
-  const { session, disposed, image } = setup();
-  session.addImage({
-    dispose: () => {
-      throw new Error('failed to define internal native state property');
-    },
-  });
-  session.addImage(image('next'));
-  session.close();
-  assert.deepEqual(disposed, ['next']);
 });
 
 test('camera texts follow the language of the app', () => {
