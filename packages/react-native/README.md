@@ -60,6 +60,8 @@ if (runner instanceof NitroRunner) {
 }
 ```
 
+Each passenger also has `issueDate`, `expiryDate` and `issuePlace` in `fields` (and in `data` when accepted) if the text labels them, e.g. `cấp ngày 10/05/2021 tại Cục Cảnh sát, hết hạn 15/03/2035`. They are optional: `missing` does not set `needsReview`. A date without a label is never guessed.
+
 ### Direct Nitro Helpers
 
 ```ts
@@ -99,6 +101,8 @@ const result = readPassengersFromXlsx(xlsxBytes, {
 
 - Zero `xlsx@0.18.5` dependency for untrusted uploads (`~4 KB` gzip `fflate`): supports `sharedStrings`, `inlineStr`, `1900`/`1904` serial dates (incl. Lotus leap-year bug), zip-bomb guards, contact-column denylisting, split `Họ | Đệm | Tên` / `First | Last` column joining, `needs_mapping` fallback, and strict CCCD leading-zero cross-validation.
 - Data is not dropped silently: a row with a birthday or document but no name comes back without `fullName` (`MISSING_NAME`), a number in an unknown format is kept (`DOC_CODE_UNRECOGNIZED`), and a passport column next to the CCCD column is read when the CCCD cell is empty. A two-digit year (`TWO_DIGIT_YEAR`) or an unreadable `flightDate` (`INVALID_FLIGHT_DATE`) leaves the row for review.
+
+- Optional document columns are returned as `issueDate`, `expiryDate` (`YYYY-MM-DD`) and `issuePlace` (as written). When the CCCD and the passport have their own dates, you get those of the returned document. An expired document or a date that cannot be right leaves the row for review (`DOC_EXPIRED`, `ISSUE_DATE_INVALID`, `EXPIRY_DATE_INVALID`).
 
 ### Document Camera (`@datacomvn/tiny-aero-ner/camera`)
 

@@ -14,6 +14,7 @@ add_library(
         ../cpp/Pnr2Engine.cpp
         ../cpp/Tokenizer.cpp
         ../cpp/NativeParser.cpp
+        ../cpp/DocumentDetails.cpp
         ../cpp/MrzReader.cpp
 )
 

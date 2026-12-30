@@ -12,6 +12,7 @@ Bộ trích xuất thông tin hành khách hàng không (Quick Input NER) **100%
      - **`models/hiersepcnn-v2/model.pnr2`** (`529,212 B` ≈ `516.8 KB` INT8, **472,946** params, 4 heads gồm `doc_type_head`, **Track A `v3.2`**, SHA-256 `b4213b66...9fb2`).
      - **`models/hiersepcnn-v1/model.pnr2`** (`135,924 B` ≈ `132.7 KB` INT8, **107,423** params, 3 heads, giữ cho tương thích ngược & `PureTS`).
   4. **`src/` + `neural/` + `training/` + `scripts/` + `data/`** — Nghiên cứu, `Rule v0.5` (`src/hybrid.ts`, mặc định an toàn `0 KB` model), `Dual-Track Guard` (`src/neural/disagreement.ts`), và pipeline huấn luyện/đánh giá/kiểm thử.
+- **Chưa phát hành:** Text NER và Excel trả thêm ngày cấp, ngày hết hạn, nơi cấp giấy tờ khi có ghi ([ADR-016](docs/research/05-decision-log-and-escalation-criteria.md)). Text NER cần build lại native, không đổi model.
 - **Bản `2.5.1`:** `DocumentCamera` hiển thị ảnh từ file thay vì giữ bitmap trong RAM. Chỉ sửa TypeScript, nâng từ `2.5.0` không cần build lại native.
 - **Bản `2.5.0`:** sửa lỗi gán nhầm ngày sinh, số giấy tờ trong danh sách nhiều khách; không còn âm thầm bỏ dữ liệu Excel; thẻ hết hạn cần kiểm tra lại; thêm `deleteDocumentPhotos`. Cần build lại native ([CHANGELOG](packages/react-native/CHANGELOG.md)).
 - **Bản `2.4.0`:** `DocumentCamera` có sẵn tiếng Việt và tiếng Anh, truyền `language` theo ngôn ngữ của app.

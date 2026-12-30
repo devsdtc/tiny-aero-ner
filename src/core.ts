@@ -139,7 +139,7 @@ function shiftPassengerSpan(p: PassengerResult, delta: number): PassengerResult 
   const newFields = { ...p.fields };
   for (const k of Object.keys(newFields) as (keyof typeof newFields)[]) {
     const f = newFields[k];
-    if (f.span) {
+    if (f?.span) {
       (newFields as Record<string, unknown>)[k] = { ...f, span: shiftSpan(f.span, delta) };
     }
   }

@@ -29,6 +29,7 @@ export interface ParsedPrintedVietnameseId extends PrintedCardMetadata {
 // Hermes-safe non-lookbehind match (`Có giá trị đến22/02/2031` has no space before date).
 const SLASH_DATE_RE =
   /(?:^|\D)(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4})(?:\D|$)/;
+const SLASH_DATES_RE = /\d{1,2}\s?[./-]\s?\d{1,2}\s?[./-]\s?\d{4}/g;
 /**
  * ML Kit reads digits of the small expiry date as letters (`đếnog/03/2O35`).
  * Only `dd/mm/yyyy` counts, and the result still has to be a real date.
@@ -159,6 +160,51 @@ function dateAtLabel(
     parseUnlabelledDate(next) ??
     (next && !isLikelyLabelLine(next) ? parseAnyCivilDate(next) : undefined)
   );
+}
+
+/**
+ * Passports print `Date of issue` and `Date of expiry` side by side, so OCR can read both labels first and
+ * both dates after them. A document is issued before it expires, which tells the two dates apart.
+ */
+function findIssueExpiryPair(
+  lines: readonly string[]
+): { issueDate: string; expiryDate: string } | undefined {
+  const isIssue = (line: string): boolean =>
+    /\b(NGAY\s+CAP|DATE\s+OF\s+ISSUE)\b/.test(foldAsciiUpper(line));
+  const isExpiry = (line: string): boolean =>
+    /\b(HET\s+HAN|EXPIRY|GIA\s+TRI)\b/.test(foldAsciiUpper(line));
+  for (let i = 0; i < lines.length; i += 1) {
+    let next = i;
+    while (
+      next < lines.length &&
+      (isIssue(lines[next]!) || isExpiry(lines[next]!)) &&
+      !parseAnyCivilDate(lines[next]!)
+    ) {
+      next += 1;
+    }
+    const labels = lines.slice(i, next);
+    if (!labels.some(isIssue) || !labels.some(isExpiry)) {
+      i = Math.max(i, next - 1);
+      continue;
+    }
+    // Both dates on one line, or on a line each. A third date means a layout this cannot tell apart.
+    const dates: (string | undefined)[] = [];
+    for (let row = next; row < lines.length; row += 1) {
+      const found = lines[row]!.match(SLASH_DATES_RE);
+      if (!found) {
+        break;
+      }
+      dates.push(...found.map(parseAnyCivilDate));
+    }
+    const [first, second] = dates;
+    if (dates.length === 2 && first && second && first !== second) {
+      return first < second
+        ? { issueDate: first, expiryDate: second }
+        : { issueDate: second, expiryDate: first };
+    }
+    return undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -438,6 +484,11 @@ export function extractPrintedCardMetadata(
         placeOfOrigin = joined;
       }
     }
+  }
+
+  const pair = findIssueExpiryPair(textLines);
+  if (pair) {
+    ({ issueDate, expiryDate } = pair);
   }
 
   if (!issuePlace) {

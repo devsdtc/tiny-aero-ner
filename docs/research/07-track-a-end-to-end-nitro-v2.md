@@ -23,7 +23,7 @@ rawText (UTF-8 / UTF-16, NFD hoặc NFC)
 ```
 
 **Nguyên tắc ranh giới cứng:**
-- **0** regex cue-word (`ngày sinh`, `ngày cấp`, `hết hạn`, `stk`, `mst`...) trong `NativeParser.cpp`.
+- **0** regex cue-word (`ngày sinh`, `ngày cấp`, `hết hạn`, `stk`, `mst`...) trong `NativeParser.cpp`. Ngoại lệ duy nhất: ngày cấp, ngày hết hạn, nơi cấp được đọc theo nhãn ở bước riêng `DocumentDetails.cpp` ([ADR-016](05-decision-log-and-escalation-criteria.md)).
 - **0** `tryParseGds`, **0** từ điển họ/tên/danh xưng, **0** hack ưu tiên `sameLine`.
 - **Chỉ** giữ xác thực toán học bắt buộc: lịch dân sự (gồm năm nhuận), CCCD Thông tư 07/2016 (mã tỉnh/thế kỷ/giới tính/năm sinh), khoảng tuổi UTC theo `flightDate` (`-108y`..`today-7d`, có clamp `29/02`), chuẩn hóa tên ASCII ICAO.
 
@@ -147,7 +147,7 @@ $PY neural/quantize_export.py --ckpt artifacts/neural/sepcnn_v3_2c_seed2.pt --ou
 
 # Chấm bản C++ trên 7 bộ, so các model với nhau
 C=packages/react-native/cpp
-clang++ -std=c++20 -O2 -I$C scripts/native-cli.cpp $C/{NativeParser,Pnr2Engine,Tokenizer}.cpp -o /tmp/native-cli
+clang++ -std=c++20 -O2 -I$C scripts/native-cli.cpp $C/{NativeParser,DocumentDetails,Pnr2Engine,Tokenizer}.cpp -o /tmp/native-cli
 node scripts/evaluate.ts --native /tmp/native-cli --model models/hiersepcnn-v2/model.pnr2 --model artifacts/neural/v3_2.pnr2
 ```
 

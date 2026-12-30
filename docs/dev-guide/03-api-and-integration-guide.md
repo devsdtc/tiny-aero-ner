@@ -86,6 +86,20 @@ console.log(JSON.stringify(result, null, 2));
 
 > **Chú ý quan trọng trên hành khách #2:** Vì `P1234567` không có chữ `HC:`/`Passport:` đi kèm, nên `documentCode` nằm ở `fields.documentCode` với `status: 'review'` và **`alternatives: ['P1234567']`**, còn trong `passenger.data` sẽ **không chứa `documentCode`** để không tự động điền sai!
 
+### Ngày cấp, ngày hết hạn, nơi cấp
+
+Bản C++ (`parse()` của `@datacomvn/tiny-aero-ner`) trả thêm `issueDate`, `expiryDate` (`YYYY-MM-DD`) và `issuePlace` (giữ nguyên cách viết) trong `fields`, và trong `data` khi `accepted`:
+
+```json
+"issueDate":  { "status": "accepted", "value": "2021-05-10", "source": "label", "confidence": 0.95, "reasons": [] },
+"expiryDate": { "status": "missing", "reasons": [] }
+```
+
+- Chỉ đọc khi văn bản có nhãn (`cấp ngày … tại …`, `Hết hạn:`, tên cột, `SSR DOCS`). Ngày không có nhãn thì không đoán.
+- Khách không có số giấy tờ, hoặc số đó ghép chưa chắc, thì các field này là `review`. Nhãn dễ nhầm với voucher (`HSD`, `hạn dùng`) thường cũng là `review`.
+- Cả ba không bắt buộc: `missing` không làm `needsReview` thành `true`.
+- Excel (`readPassengersFromXlsx`) và ảnh giấy tờ (`parseIdDocument`) dùng cùng ba tên field này. Ảnh giấy tờ hết hạn thì mã là `MRZ_EXPIRED`, không phải `DOC_EXPIRED`.
+
 ---
 
 ## 2. Hiểu 3 trạng thái trên giao diện UI
@@ -120,6 +134,9 @@ Mỗi trường trong `passenger.fields` đều có kiểu `FieldResult<T>`:
 | | `PHONE_REJECTED_AS_DOC` | Đã phát hiện là SĐT di động nên loại khỏi ô giấy tờ (đưa vào `unassigned`). |
 | | `FLIGHT_NO_REJECTED` | Đã phát hiện là mã chuyến bay / ngày bay nên loại khỏi ô giấy tờ / DOB. |
 | | `DOC_EXPIRED_OR_EXPIRY_CUE` | Ngày đi kèm nhãn `Ngày cấp`/`Hết hạn` hoặc nằm ở tương lai — không phải ngày sinh. |
+| | `ISSUE_DATE_INVALID` | Ngày cấp không hợp lệ: không có trên lịch, ở tương lai, trước ngày sinh hoặc sau ngày hết hạn. |
+| | `EXPIRY_DATE_INVALID` | Ngày hết hạn không hợp lệ: không có trên lịch, trước ngày sinh hoặc trước ngày cấp. |
+| | `DOC_EXPIRED` | Giấy tờ hết hạn trước ngày bay. |
 | **Ngày sinh & Loại khách** | `AMBIGUOUS_DATE_ORDER` | Ngày nhập theo thứ tự `MM/DD/YYYY` thay vì `DD/MM/YYYY` — cần kiểm tra lại. |
 | | `TWO_DIGIT_YEAR` | Năm sinh chỉ có 2 chữ số từ năm `2000` trở đi (vd `05JUN10`, `01/01/00`) hoặc rơi vào dải nghi hạn hộ chiếu `+1..+15` năm (vd `15/03/30`) — cần xác nhận. *(Năm `< 2000` như `99/85/95` và ký hiệu `2k*` như `2k/2k1/2k10` được tự `accepted`.)* |
 | | `INCOMPLETE_DOB_YEAR_ONLY` | Chỉ có năm sinh (ví dụ `sn 1995`), thiếu ngày/tháng. Hệ thống **không** tự bịa `01/01`. |

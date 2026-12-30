@@ -150,6 +150,12 @@ export interface ExtractedPassenger {
   readonly gender?: 'M' | 'F';
   readonly dateOfBirth?: string;
   readonly documentCode?: string;
+  /** Issue date of the document (`YYYY-MM-DD`), when the text labels it. */
+  readonly issueDate?: string;
+  /** Expiry date of the document (`YYYY-MM-DD`), when the text labels it. */
+  readonly expiryDate?: string;
+  /** Issuing place of the document, as written, when the text labels it. */
+  readonly issuePlace?: string;
   readonly fieldStatus?: Readonly<Record<string, PassengerFieldStatus>>;
 }
 

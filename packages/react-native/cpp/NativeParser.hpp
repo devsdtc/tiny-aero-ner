@@ -14,7 +14,8 @@ namespace margelo::nitro::datacomvn_tinyaeroner {
  *       -> deterministic math validators (civil calendar, CCCD 07/2016, UTC age bounds, ASCII name)
  *       -> ParseResult JSON matching `src/types.ts`.
  *
- * Strictly zero language heuristics (no cue-word regexes, no GDS pre-parser, no title/name dicts).
+ * Passengers, dates of birth and document numbers come from the model alone (no cue-word regexes, no title or name
+ * dictionaries). Only the issue date, expiry date and issuing place are read from their labels: see `DocumentDetails`.
  */
 namespace NativeParser {
 

@@ -13,7 +13,7 @@ import {
 
 interface FieldRowProps {
   label: string;
-  field: FieldResult<string>;
+  field: Omit<FieldResult<string>, 'source'>;
   formatter?: (val: string) => string;
 }
 
@@ -179,6 +179,15 @@ export function PassengerCard({
       />
       <FieldRow label="Ngày sinh" field={fields.birthday} />
       <FieldRow label="Giấy tờ" field={docField} />
+      {fields.issueDate?.value ? (
+        <FieldRow label="Ngày cấp" field={fields.issueDate} />
+      ) : null}
+      {fields.expiryDate?.value ? (
+        <FieldRow label="Ngày hết hạn" field={fields.expiryDate} />
+      ) : null}
+      {fields.issuePlace?.value ? (
+        <FieldRow label="Nơi cấp" field={fields.issuePlace} />
+      ) : null}
 
       {warnings.length > 0 ? (
         <View style={styles.warningBox}>

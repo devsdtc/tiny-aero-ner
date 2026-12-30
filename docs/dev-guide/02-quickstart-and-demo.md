@@ -5,10 +5,10 @@
 ```text
 tiny-aero-ner/
 ├── packages/react-native/      # 1 package duy nhất @datacomvn/tiny-aero-ner
-│   ├── cpp/                    # Tokenizer, Pnr2Engine (kernel ở PackedLinear.hpp), NativeParser, MrzReader; test ở cpp/tests/
+│   ├── cpp/                    # Tokenizer, Pnr2Engine (kernel ở PackedLinear.hpp), NativeParser, DocumentDetails, MrzReader; test ở cpp/tests/
 │   ├── ios/ & android/         # Apple Vision / Android ML Kit unbundled (~0 KB iOS / ~0.46 MB Android), nắn phẳng giấy tờ
 │   ├── src/                    # TinyAeroNer*.nitro.ts, NitroRunner, excel/, id-doc/, ocr/
-│   ├── test/                   # 78 tests: camera, Excel, id-doc, OCR, runner
+│   ├── test/                   # 84 tests: camera, Excel, id-doc, OCR, runner
 │   ├── assets/                 # Model đọc dòng MRZ (FastMRZ INT8, ~0.6 MB)
 │   └── example/                # App mẫu bare RN 0.89.1 (Text NER, Excel, OCR / ID, Số liệu)
 ├── models/                     # Artifact PNR2 INT8 dùng chung (web & mobile)
@@ -57,12 +57,12 @@ npm run check:hermes
 Trong `packages/react-native/`:
 
 ```bash
-# 5. Kiểm tra gói npm (78 tests)
+# 5. Kiểm tra gói npm (84 tests)
 yarn typecheck && yarn lint && yarn prepare && yarn test
 
 # 6. Test C++ (cần khi sửa cpp/)
 F="-std=c++20 -O2 -Wall -Wextra -fsanitize=address,undefined"
-clang++ $F cpp/tests/native_parser_test.cpp cpp/NativeParser.cpp cpp/Pnr2Engine.cpp cpp/Tokenizer.cpp -o /tmp/parser_test
+clang++ $F cpp/tests/native_parser_test.cpp cpp/NativeParser.cpp cpp/DocumentDetails.cpp cpp/Pnr2Engine.cpp cpp/Tokenizer.cpp -o /tmp/parser_test
 /tmp/parser_test ../../models/hiersepcnn-v2/model.pnr2
 clang++ $F -Wno-unused-function cpp/tests/pnr2_kernel_test.cpp -o /tmp/kernel_test && /tmp/kernel_test
 clang++ $F cpp/tests/mrz_reader_test.cpp cpp/MrzReader.cpp -o /tmp/mrz_test
@@ -109,7 +109,7 @@ Ngày bay mặc định trong example: `flightDate = '2026-06-15'`, `today = '20
 |---:|---|---|---|---|
 | 1 | `bug_suite` | 4 lỗi cũ | `Bug cũ` | Tên `PHUONG`/`PHUC` bị nhầm hộ chiếu, mã chuyến bay `VN210`, SĐT `0912345678` |
 | 2 | `zalo_prose` | Tin nhắn Zalo | `Tự nhiên` | Chat Zalo có timestamp `[14:32]`, 2 khách liền nhau, ngày tiếng Việt, SĐT liên hệ |
-| 3 | `multiline_single` | 1 khách nhiều dòng | `Form dọc` | 1 hành khách tách 4 dòng có nhãn (`Họ và tên`, `Giới tính`, `Ngày sinh`, `Số CCCD`) |
+| 3 | `multiline_single` | 1 khách nhiều dòng | `Form dọc` | 1 hành khách tách 7 dòng có nhãn, gồm cả `Ngày cấp`, `Nơi cấp`, `Ngày hết hạn` |
 | 4 | `group_list` | Danh sách đoàn | `Nhiều khách` | Danh sách 4 người đánh số (2 `ADT`, 1 `CHD`, 1 `INF`) kèm footer `Liên hệ em:` |
 | 5 | `ambiguous_review` | Mơ hồ & cảnh báo | `An toàn` | Hộ chiếu `P1234567` thiếu nhãn, CCCD lệch năm sinh, `Mstr` thiếu DOB |
 | 6 | `vn_role_names` | Tên trùng danh xưng | `Tiếng Việt` | `Nguyễn Hoàng Anh`, `Lê Văn Nam`, `Phạm Thanh Nữ`, `Châu Trọng Lộc` |

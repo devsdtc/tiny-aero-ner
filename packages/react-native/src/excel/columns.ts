@@ -39,13 +39,6 @@ const CONTACT_OR_NON_PAX_KEYWORDS = [
   'MA SO THUE',
   'NOI SINH',
   'QUE QUAN',
-  'NGAY CAP',
-  'CAP NGAY',
-  'NOI CAP',
-  'NGAY HET HAN',
-  'HET HAN',
-  'EXPIRY',
-  'ISSUE DATE',
   'STT',
   'NO',
   'HANH TRINH',
@@ -179,7 +172,33 @@ const HEADER_MATCHERS: ReadonlyArray<{
   },
 ];
 
-const DOCUMENT_DETAIL_HEADER = /\b(HAN|NGAY CAP|NOI CAP)\b|EXPIR|ISSUE|VALID/;
+const DOCUMENT_DETAIL_HEADER =
+  /\b(HAN|HSD|NGAY CAP|CAP NGAY|NOI CAP|DOI|DOE|EXP)\b|EXPIR|ISSU|VALID/;
+
+const DOCUMENT_DETAIL_MATCHERS: ReadonlyArray<{
+  role: ExcelColumnRole;
+  header: RegExp;
+}> = [
+  {
+    role: 'issueDate',
+    header:
+      /\b(NGAY CAP|CAP NGAY|NGAY PHAT HANH|DATE OF ISSUE|ISSUED? DATE|DOI)\b|^ISSUED?$/,
+  },
+  {
+    role: 'expiryDate',
+    header:
+      /\b(HET HAN|CO GIA TRI DEN|HAN SU DUNG|HAN DUNG|HSD|DOE|EXP|VALID (UNTIL|TO|THRU))\b|EXPIR|^(NGAY )?HAN$|^HAN (CCCD|CMND|CAN CUOC|HO CHIEU|HC|PP|PASSPORT|GIAY TO)\b/,
+  },
+  {
+    role: 'issuePlace',
+    header:
+      /\b(NOI CAP|NOI PHAT HANH|CO QUAN CAP|PLACE OF ISSUE|ISSUE PLACE|ISSUED BY|ISSUING AUTHORITY)\b/,
+  },
+];
+
+/** `Hạn visa`, `Hạn thanh toán`: dates about something else. */
+const OTHER_VALIDITY_HEADER =
+  /\b(VISA|VE|TICKET|THANH TOAN|XUAT VE|GIU CHO|BAO HIEM|VOUCHER|GPLX|BANG LAI)\b/;
 
 function isContactOrExcludedHeader(normHeader: string): boolean {
   if (!normHeader) {
@@ -208,6 +227,15 @@ function matchHeaderRoles(rawHeader: string): ExcelColumnRole[] {
     }
   }
   return roles;
+}
+
+function matchDocumentDetailRoles(normHeader: string): ExcelColumnRole[] {
+  if (OTHER_VALIDITY_HEADER.test(normHeader)) {
+    return [];
+  }
+  return DOCUMENT_DETAIL_MATCHERS.filter((m) => m.header.test(normHeader)).map(
+    (m) => m.role
+  );
 }
 
 function looksLikeDateValue(raw: string, isDateSerial: boolean): boolean {
@@ -287,9 +315,13 @@ function detectHeaderRowIndex(rows: readonly ParsedWorksheetRow[]): number {
       if (!cell || !cell.raw.trim()) {
         continue;
       }
+      const norm = foldAsciiUpper(cell.raw);
       if (matchHeaderRoles(cell.raw).length > 0) {
         score += 2;
-      } else if (isContactOrExcludedHeader(foldAsciiUpper(cell.raw))) {
+      } else if (
+        isContactOrExcludedHeader(norm) ||
+        matchDocumentDetailRoles(norm).length > 0
+      ) {
         score += 1;
       }
     }
@@ -338,6 +370,9 @@ export function inferExcelColumns(
   const docCols: number[] = [];
   const genderCols: number[] = [];
   const typeCols: number[] = [];
+  const issueDateCols: number[] = [];
+  const expiryDateCols: number[] = [];
+  const issuePlaceCols: number[] = [];
 
   for (let col = 0; col < maxCols; col += 1) {
     const rawHeader = headerRow?.cells[col]?.raw.trim() ?? '';
@@ -354,8 +389,19 @@ export function inferExcelColumns(
       const dates = cells.filter((c) =>
         looksLikeDateValue(c!.raw, c!.isDateSerial)
       );
-      if (dates.length * 2 >= cells.length) {
+      const isPlace =
+        matchDocumentDetailRoles(normHeader).includes('issuePlace');
+      if (
+        dates.length * 2 >= cells.length ||
+        (isPlace && !cells.some((c) => looksLikeDocValue(c!.raw)))
+      ) {
         roles = roles.filter((role) => role !== 'documentCode');
+      }
+    }
+    if (!excluded && !roles.includes('documentCode')) {
+      const details = matchDocumentDetailRoles(normHeader);
+      if (details.length > 0) {
+        roles = details;
       }
     }
 
@@ -386,7 +432,7 @@ export function inferExcelColumns(
         else if (nDoc / nonEmpty >= 0.6) inferred.push('documentCode');
         else if (nGender / nonEmpty >= 0.7) inferred.push('gender');
         else if (nType / nonEmpty >= 0.7) inferred.push('passengerType');
-        else if (nName / nonEmpty >= 0.6) inferred.push('fullName');
+        else if (nName / nonEmpty >= 0.6 && !detail) inferred.push('fullName');
         roles = inferred;
       }
     }
@@ -402,6 +448,9 @@ export function inferExcelColumns(
     if (roles.includes('documentCode')) docCols.push(col);
     if (roles.includes('gender')) genderCols.push(col);
     if (roles.includes('passengerType')) typeCols.push(col);
+    if (roles.includes('issueDate')) issueDateCols.push(col);
+    if (roles.includes('expiryDate')) expiryDateCols.push(col);
+    if (roles.includes('issuePlace')) issuePlaceCols.push(col);
   }
 
   const reasons: ExcelReasonCode[] = [];
@@ -465,6 +514,9 @@ export function inferExcelColumns(
     }
   }
 
+  const oneOrMore = (cols: readonly number[]): number | readonly number[] =>
+    cols.length === 1 ? cols[0]! : cols;
+
   const mapping: ExcelColumnMapping = {
     ...(fullName !== undefined ? { fullName } : {}),
     ...(nameParts !== undefined ? { nameParts, nameOrder } : {}),
@@ -473,6 +525,15 @@ export function inferExcelColumns(
     ...(docCols.length > 1 ? { extraDocumentCodes: docCols.slice(1) } : {}),
     ...(gender !== undefined ? { gender } : {}),
     ...(passengerType !== undefined ? { passengerType } : {}),
+    ...(issueDateCols.length > 0
+      ? { issueDate: oneOrMore(issueDateCols) }
+      : {}),
+    ...(expiryDateCols.length > 0
+      ? { expiryDate: oneOrMore(expiryDateCols) }
+      : {}),
+    ...(issuePlaceCols.length > 0
+      ? { issuePlace: oneOrMore(issuePlaceCols) }
+      : {}),
   };
 
   return {

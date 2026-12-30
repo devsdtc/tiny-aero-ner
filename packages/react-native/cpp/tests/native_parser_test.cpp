@@ -485,6 +485,93 @@ int main(int argc, char** argv) {
     CHECK(json.find("INVALID_FLIGHT_DATE") != std::string::npos, "Expected INVALID_FLIGHT_DATE: " + json);
   }
 
-  std::cout << "[PASS] native_parser_test (20/20 regression checks)\n";
+  // 21. Issue date, expiry date and issuing place
+  {
+    const auto parse = [&](const std::string& text) {
+      return NativeParser::parseToJson(engine, text, "2026-06-15", "2026-01-10");
+    };
+    // The nth passenger's field, or "" when there are fewer passengers.
+    const auto field = [](const std::string& json, size_t passenger, const std::string& key) -> std::string {
+      size_t at = 0;
+      for (size_t i = 0; i <= passenger; ++i) {
+        at = json.find("\"fields\":{", at + 1);
+        if (at == std::string::npos) return "";
+      }
+      at = json.find("\"" + key + "\":{", at);
+      return json.substr(at, json.find('}', at) - at);
+    };
+    const auto passengers = [](const std::string& json) {
+      int n = 0;
+      for (size_t p = json.find("\"fields\":{"); p != std::string::npos; p = json.find("\"fields\":{", p + 1)) n++;
+      return n;
+    };
+    const auto has = [&](const std::string& json, size_t passenger, const std::string& key, const std::string& status,
+                         const std::string& value) {
+      const std::string f = field(json, passenger, key);
+      return f.find("\"status\":\"" + status + "\"") != std::string::npos &&
+             (value.empty() ? f.find("\"value\"") == std::string::npos
+                            : f.find("\"value\":\"" + value + "\"") != std::string::npos);
+    };
+    struct Expected {
+      const char* text;
+      const char *issue, *expiry, *place; // empty: not found
+    };
+    const Expected clear[] = {
+        {"NGUYEN VAN AN 15/03/1990 CCCD 001090123456 cấp ngày 10/05/2021 tại Cục Cảnh sát QLHC về TTXH, hết hạn 15/03/2030",
+         "2021-05-10", "2030-03-15", "Cục Cảnh sát QLHC về TTXH"},
+        {"Họ tên: Nguyễn Văn An\nNgày sinh: 15/03/1990\nCCCD: 001090123456\nNgày cấp: 10/05/2021\nNơi cấp: Hà Nội\n"
+         "Có giá trị đến: 15/03/2030", "2021-05-10", "2030-03-15", "Hà Nội"},
+        {"NGUYEN VAN AN 15/03/1990 CCCD 001090123456 do Công an Hà Nội cấp ngày 10/05/2021", "2021-05-10", "",
+         "Công an Hà Nội"},
+        {"NGUYEN VAN AN 15/03/1990 HC B1234567 DOI 10MAY2022 EXP 10-May-2032", "2022-05-10", "2032-05-10", ""},
+        {"NGUYEN VAN AN 15/03/1990 hc B1234567 ngày cấp 10.05.22 - hết hạn 10.05.32", "2022-05-10", "2032-05-10", ""},
+        {"Họ tên: Nguyễn Văn An\nNgày sinh: 15/03/1990\nHộ chiếu: B1234567\nNgày cấp:\nNgày hết hạn:\n10/05/2022\n10/05/2032",
+         "2022-05-10", "2032-05-10", ""},
+        {"1.1NGUYEN/VAN AN MR\nSSR DOCS VN HK1 P/VNM/B1234567/VNM/15MAR90/M/10MAY32/NGUYEN/VAN AN", "", "2032-05-10", ""},
+        // Labels of something else, or a name that looks like a label
+        {"NGUYEN VAN AN 15/03/1990 HC B1234567 visa hết hạn 10/05/2027", "", "", ""},
+        {"NGUYEN VAN AN 15/03/1990 HC B1234567\nVé hết hạn giữ chỗ 10/02/2026", "", "", ""},
+        {"Nguyen Thi Ngoc Han 10/05/1990 CCCD 001190123456", "", "", ""},
+        {"Đỗ Công An 15/03/1990 CCCD 001090123456", "", "", ""},
+    };
+    for (const auto& e : clear) {
+      const std::string json = parse(e.text);
+      CHECK(passengers(json) == 1, std::string("Expected one passenger: ") + e.text + "\n" + json);
+      for (const auto& [key, value] : {std::pair{"issueDate", e.issue}, {"expiryDate", e.expiry}, {"issuePlace", e.place}}) {
+        CHECK(has(json, 0, key, *value ? "accepted" : "missing", value), std::string(key) + ": " + e.text + "\n" + json);
+      }
+    }
+
+    // A table: the place is not a passenger, the issue date is not a birthday, and an empty cell shifts nothing.
+    const std::string table = parse(
+        "STT\tHọ tên\tNgày cấp\tNgày sinh\tSố CCCD\tNơi cấp\tHết hạn\n"
+        "1\tNguyễn Văn An\t10/05/2021\t15/03/1990\t001090123456\tCục Cảnh sát\t15/03/2030\n"
+        "2\tTrần Thị Bình\t\t20/08/1992\t001192123456\tHà Nội\t20/08/2032");
+    CHECK(passengers(table) == 2, "Places must not become passengers: " + table);
+    CHECK(has(table, 0, "birthday", "accepted", "1990-03-15") && has(table, 0, "issueDate", "accepted", "2021-05-10") &&
+              has(table, 0, "issuePlace", "accepted", "Cục Cảnh sát") && has(table, 0, "expiryDate", "accepted", "2030-03-15"),
+          "First row: " + table);
+    CHECK(has(table, 1, "birthday", "accepted", "1992-08-20") && has(table, 1, "issueDate", "missing", "") &&
+              has(table, 1, "issuePlace", "accepted", "Hà Nội") && has(table, 1, "expiryDate", "accepted", "2032-08-20"),
+          "Second row: " + table);
+
+    // Values that someone has to check
+    const std::string expired = parse("NGUYEN VAN AN 15/03/1990 HC B1234567 hết hạn 10/05/2026");
+    CHECK(has(expired, 0, "expiryDate", "review", "2026-05-10") && expired.find("DOC_EXPIRED") != std::string::npos,
+          "Expired before the flight: " + expired);
+    const std::string swapped = parse("NGUYEN VAN AN 15/03/1990 HC B1234567 cấp 10/05/2025 hết hạn 10/05/2022");
+    CHECK(has(swapped, 0, "issueDate", "review", "2025-05-10") && has(swapped, 0, "expiryDate", "review", "2022-05-10") &&
+              swapped.find("ISSUE_DATE_INVALID") != std::string::npos,
+          "Issued after it expired: " + swapped);
+    const std::string impossible = parse("NGUYEN VAN AN 15/03/1990 HC B1234567 exp 31/02/2032");
+    CHECK(has(impossible, 0, "expiryDate", "review", "") && impossible.find("EXPIRY_DATE_INVALID") != std::string::npos,
+          "31 February: " + impossible);
+    const std::string shared = parse("NGUYEN VAN AN 15/03/1990, TRAN THI BINH 20/08/1992 hết hạn 10/05/2032");
+    CHECK(field(shared, 0, "expiryDate").find("accepted") == std::string::npos &&
+              field(shared, 1, "expiryDate").find("accepted") == std::string::npos,
+          "Nobody can tell whose expiry date it is: " + shared);
+  }
+
+  std::cout << "[PASS] native_parser_test (21/21 regression checks)\n";
   return 0;
 }

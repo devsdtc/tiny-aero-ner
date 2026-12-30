@@ -4,6 +4,23 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Issue date, expiry date and issuing place (`issueDate`, `expiryDate`, `issuePlace`) in Text NER and Excel.** Until now only ID photos returned them. All three are optional: a passenger without them is not marked for review.
+  - `parse()` and `infer()` read them when the text labels them (`cấp ngày … tại …`, `Ngày cấp:`, `Hết hạn:`, `Date of expiry`, table columns, `SSR DOCS`). A date without a label is never guessed.
+  - `readPassengersFromXlsx` reads their columns, also when date and place share one (`Ngày cấp, nơi cấp`) or when the CCCD and the passport each have their own. New mapping fields: `issueDate`, `expiryDate`, `issuePlace`.
+- Reasons `ISSUE_DATE_INVALID`, `EXPIRY_DATE_INVALID` and `DOC_EXPIRED` (expires before the flight). The passenger or row is then `review`.
+
+### Fixed
+
+- **Text NER:** an issuing place (`HA NOI`, `CUC CANH SAT…`) could be returned as an extra passenger, and an issue date as the birthday.
+- **Text NER:** dates such as `15-Mar-1995` and `15/Mar/1995` are now read.
+- **Passport photos and card backs (`parseIdDocument`):** issue and expiry dates were missed when OCR read both labels before both dates.
+
+### Upgrading from 2.5.1
+
+- Native code changed for Text NER: rebuild the iOS and Android apps. The model file is the same. Excel and ID photo changes are JavaScript only.
+
 ## [2.5.1] - 2026-12-30
 
 ### Changed

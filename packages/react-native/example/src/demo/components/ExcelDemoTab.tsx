@@ -51,19 +51,55 @@ const EXCEL_PRESETS: readonly ExcelPreset[] = [
         {
           name: 'Passengers',
           rows: [
-            ['STT', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Số CCCD'],
-            [1, { s: 0 }, { dateSerial: 34773 }, 'Nam', '001095123456'],
+            [
+              'STT',
+              'Họ và tên',
+              'Ngày sinh',
+              'Giới tính',
+              'Số CCCD',
+              'Ngày cấp',
+              'Ngày hết hạn',
+              'Nơi cấp',
+            ],
+            [
+              1,
+              { s: 0 },
+              { dateSerial: 34773 },
+              'Nam',
+              '001095123456',
+              { dateSerial: 44326 },
+              '15/03/2035',
+              'Bộ Công an',
+            ],
             [2, { s: 1 }, '20/08/2020', 'Nữ', '079320654321'],
             ['', 'Tổng cộng', '', '', ''],
           ],
         },
       ],
     },
-    previewHeaders: ['STT', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Số CCCD'],
+    previewHeaders: [
+      'STT',
+      'Họ và tên',
+      'Ngày sinh',
+      'Giới tính',
+      'Số CCCD',
+      'Ngày cấp',
+      'Ngày hết hạn',
+      'Nơi cấp',
+    ],
     previewRows: [
-      ['1', 'Nguyễn Văn An', 'serial 34773', 'Nam', '001095123456'],
-      ['2', 'Trần Thị Bình', '20/08/2020', 'Nữ', '079320654321'],
-      ['', 'Tổng cộng', '', '', ''],
+      [
+        '1',
+        'Nguyễn Văn An',
+        'serial 34773',
+        'Nam',
+        '001095123456',
+        'serial 44326',
+        '15/03/2035',
+        'Bộ Công an',
+      ],
+      ['2', 'Trần Thị Bình', '20/08/2020', 'Nữ', '079320654321', '', '', ''],
+      ['', 'Tổng cộng', '', '', '', '', '', ''],
     ],
   },
   {
@@ -466,6 +502,17 @@ export function ExcelDemoTab() {
                     ? `${formatDocType(p.documentType)}: ${p.documentCode}`
                     : 'Không có giấy tờ'}
                 </Text>
+                {p.issueDate || p.expiryDate || p.issuePlace ? (
+                  <Text style={styles.paxMeta}>
+                    {[
+                      p.issueDate && `Ngày cấp: ${p.issueDate}`,
+                      p.expiryDate && `Hết hạn: ${p.expiryDate}`,
+                      p.issuePlace && `Nơi cấp: ${p.issuePlace}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                ) : null}
                 {p.reasons.length > 0 ? (
                   <Text style={styles.reasonText}>
                     Lý do: {p.reasons.join(', ')}

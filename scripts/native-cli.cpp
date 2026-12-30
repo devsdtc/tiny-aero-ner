@@ -2,7 +2,7 @@
 // One record per line: flightDate <TAB> today <TAB> text, with `\\`, `\n`, `\t`, `\r` escaped in the text.
 //
 //   C=packages/react-native/cpp
-//   clang++ -std=c++20 -O2 -I$C scripts/native-cli.cpp $C/NativeParser.cpp $C/Pnr2Engine.cpp $C/Tokenizer.cpp -o /tmp/native-cli
+//   clang++ -std=c++20 -O2 -I$C scripts/native-cli.cpp $C/NativeParser.cpp $C/DocumentDetails.cpp $C/Pnr2Engine.cpp $C/Tokenizer.cpp -o /tmp/native-cli
 #include "NativeParser.hpp"
 #include "Pnr2Engine.hpp"
 

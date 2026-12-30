@@ -32,6 +32,8 @@
 
 **Excel rows are never dropped silently:** a row with a birthday or document but no name is returned with `MISSING_NAME`; a document number in an unknown format is kept with `DOC_CODE_UNRECOGNIZED`; extra document columns fill empty cells of the first one.
 
+**Document details (ADR-016):** `issueDate`, `expiryDate` and `issuePlace` columns are optional. One role may have several columns, and one column may hold both date and place; the values returned belong to the returned document. Columns about a visa, a payment or a booking deadline are ignored.
+
 ## 3. Open Items to Verify on Real Hardware/Cards
 
 1. Exact QR field ordering beyond field `[7]` on Thẻ Căn cước 2024 (including under-14 cards).

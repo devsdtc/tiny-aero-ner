@@ -35,6 +35,9 @@ export const REASON_LABELS: Record<ReasonCode, string> = {
   DOB_OUT_OF_RANGE: 'Ngày sinh nằm ngoài giới hạn tuổi bay (ADT/CHD/INF)',
   DOC_EXPIRED_OR_EXPIRY_CUE: 'Đã bỏ qua ngày cấp / ngày hết hạn giấy tờ',
   DUPLICATE_PASSENGER_HINT: 'Có thể trùng lặp hành khách',
+  ISSUE_DATE_INVALID: 'Ngày cấp giấy tờ không hợp lệ',
+  EXPIRY_DATE_INVALID: 'Ngày hết hạn giấy tờ không hợp lệ',
+  DOC_EXPIRED: 'Giấy tờ hết hạn trước ngày bay',
 };
 
 export const UNASSIGNED_KIND_LABELS: Record<string, string> = {

@@ -44,9 +44,13 @@ function hasDoubtfulYear(raw: string, todayYear: number): boolean {
   return inThisCentury <= todayYear + 15;
 }
 
+/** Years a two-digit year may lie ahead: none for a birthday, up to 50 for a document. */
+type YearsAhead = 0 | 50;
+
 function parseExcelDateCell(
   cell: ParsedCell | undefined,
-  todayYear: number
+  todayYear: number,
+  yearsAhead: YearsAhead = 0
 ): string | null | undefined {
   if (!cell) {
     return undefined;
@@ -84,7 +88,8 @@ function parseExcelDateCell(
     let y = Number(dmyMatch[3]);
     if ((dmyMatch[3] ?? '').length === 2) {
       const century = Math.floor(todayYear / 100) * 100;
-      y = century + y > todayYear ? century - 100 + y : century + y;
+      y =
+        century + y > todayYear + yearsAhead ? century - 100 + y : century + y;
     }
     if (d <= 12 && m > 12 && m <= 31) {
       const tmp = d;
@@ -95,6 +100,99 @@ function parseExcelDateCell(
   }
 
   return null;
+}
+
+const MONTH_NAMES = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(
+  ' '
+);
+
+/** `10/05/2021`, `10-May-2021`, or in a longer text: `10/05/2021 tại Cục Cảnh sát`. */
+const DATE_IN_TEXT =
+  /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2}))\b/;
+
+function readDocumentDate(
+  cell: ParsedCell | undefined,
+  todayYear: number
+): string | null | undefined {
+  if (!cell || cell.isDateSerial) {
+    return parseExcelDateCell(cell, todayYear);
+  }
+  const raw = cell.raw
+    .trim()
+    .replace(
+      /^(\d{1,2})[-/. ]?([A-Za-z]{3})[A-Za-z]*[-/. ]?(\d{4}|\d{2})$/,
+      (text, day: string, month: string, year: string) => {
+        const index = MONTH_NAMES.indexOf(month.toUpperCase());
+        return index === -1 ? text : `${day}/${index + 1}/${year}`;
+      }
+    );
+  // `Không thời hạn`, `-`: nothing was written as a date.
+  if (!/\d/.test(raw)) {
+    return undefined;
+  }
+  const text = DATE_IN_TEXT.exec(raw)?.[0] ?? raw;
+  return parseExcelDateCell({ ...cell, raw: text }, todayYear, 50);
+}
+
+/** The place without a date that shares its cell, as under `Ngày cấp, nơi cấp`. */
+function readIssuePlace(cell: ParsedCell | undefined): string | undefined {
+  if (!cell || cell.isDateSerial) {
+    return undefined;
+  }
+  const place = cell.raw
+    .replace(DATE_IN_TEXT, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;:/-]*(?:(?:tại|tai|bởi|by)\s+)?|[\s,;:/-]+$/gi, '');
+  return /[A-Z]{2}/.test(foldAsciiUpper(place)) ? place : undefined;
+}
+
+type DocumentKind = 'CCCD' | 'PASSPORT';
+
+function documentKindOfHeader(header: string): DocumentKind | undefined {
+  const norm = foldAsciiUpper(header);
+  const cccd = /CCCD|CAN CUOC|CMND/.test(norm);
+  const passport = /HO CHIEU|PASSPORT|\b(HC|PP)\b/.test(norm);
+  return cccd === passport ? undefined : cccd ? 'CCCD' : 'PASSPORT';
+}
+
+/**
+ * Which column describes the document read from `documentColumn`. With a CCCD and a passport column, the
+ * header says it (`Hạn hộ chiếu`), otherwise the column follows the document it is about.
+ */
+function detailColumn(
+  mapped: number | readonly number[] | undefined,
+  documentColumn: number | undefined,
+  documentColumns: readonly number[],
+  headerOf: (column: number) => string
+): number | undefined {
+  if (mapped === undefined) {
+    return undefined;
+  }
+  const columns = typeof mapped === 'number' ? [mapped] : mapped;
+  if (documentColumns.length < 2 || documentColumn === undefined) {
+    return columns[0];
+  }
+  const kind = documentKindOfHeader(headerOf(documentColumn));
+  const named = columns.filter(
+    (col) => documentKindOfHeader(headerOf(col)) !== undefined
+  );
+  const sameKind = named.find(
+    (col) => documentKindOfHeader(headerOf(col)) === kind
+  );
+  if (sameKind !== undefined) {
+    return sameKind;
+  }
+  return columns
+    .filter((col) => !named.includes(col))
+    .find((col) => {
+      const before = documentColumns.filter((doc) => doc < col);
+      return (
+        before.length === 0 ||
+        Math.max(...before) === documentColumn ||
+        // One shared column after all documents is about whichever the row has.
+        (columns.length === 1 && before.length === documentColumns.length)
+      );
+    });
 }
 
 function parseExcelGender(raw: string): 'M' | 'F' | undefined {
@@ -280,6 +378,8 @@ export function readPassengersFromXlsx(
       ? workbook.rows[inferred.headerRowIdx]!.cells
       : [];
 
+  const headerOf = (column: number): string => headerCells[column]?.raw ?? '';
+
   for (const row of dataRows) {
     const fullName = joinNameColumns(row.cells, mapping);
     if (fullName && isSummaryOrHeaderRow(fullName)) {
@@ -423,6 +523,48 @@ export function readPassengersFromXlsx(
       }
     }
 
+    // Issue date, expiry date and issuing place of that document
+    const detailCell = (
+      mapped: number | readonly number[] | undefined
+    ): ParsedCell | undefined => {
+      const col = detailColumn(
+        mapped,
+        documentColumn,
+        documentColumns,
+        headerOf
+      );
+      return col === undefined ? undefined : row.cells[col];
+    };
+    const issueDate = readDocumentDate(
+      detailCell(mapping.issueDate),
+      todayYear
+    );
+    const expiryDate = readDocumentDate(
+      detailCell(mapping.expiryDate),
+      todayYear
+    );
+    const issuePlace = readIssuePlace(detailCell(mapping.issuePlace));
+    const notInOrder = Boolean(
+      issueDate && expiryDate && issueDate >= expiryDate
+    );
+    if (
+      issueDate === null ||
+      notInOrder ||
+      (issueDate &&
+        (issueDate > todayIso || (birthday && issueDate < birthday)))
+    ) {
+      rowReasons.push('ISSUE_DATE_INVALID');
+    }
+    if (
+      expiryDate === null ||
+      notInOrder ||
+      (expiryDate && birthday && expiryDate < birthday)
+    ) {
+      rowReasons.push('EXPIRY_DATE_INVALID');
+    } else if (expiryDate && expiryDate < flightDateIso) {
+      rowReasons.push('DOC_EXPIRED');
+    }
+
     if (invalidFlightDate) {
       rowReasons.push('INVALID_FLIGHT_DATE');
     }
@@ -439,6 +581,9 @@ export function readPassengersFromXlsx(
       ...(birthday !== undefined ? { birthday } : {}),
       ...(documentType !== undefined ? { documentType } : {}),
       ...(documentCode !== undefined ? { documentCode } : {}),
+      ...(issueDate ? { issueDate } : {}),
+      ...(expiryDate ? { expiryDate } : {}),
+      ...(issuePlace !== undefined ? { issuePlace } : {}),
       reasons: finalReasons,
     });
   }

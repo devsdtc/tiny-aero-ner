@@ -117,6 +117,30 @@ test('NitroRunner.infer routes through parse() and never leaks review values int
   );
 });
 
+test('NitroRunner.infer returns the issue date, expiry date and place of the document', () => {
+  const mock = createMockHybrid({
+    parse: () =>
+      JSON.stringify({
+        passengers: [
+          {
+            fields: {
+              issueDate: { status: 'accepted', value: '2021-05-10' },
+              expiryDate: { status: 'review', value: '2026-01-01' },
+              issuePlace: { status: 'accepted', value: 'Bộ Công an' },
+            },
+            data: { issueDate: '2021-05-10', issuePlace: 'Bộ Công an' },
+          },
+        ],
+      }),
+  });
+  const [pax] = new NitroRunner(mock).infer({ text: 'x' }).passengers;
+  assert.equal(pax.issueDate, '2021-05-10');
+  assert.equal(pax.issuePlace, 'Bộ Công an');
+  // Under review: only its status is reported.
+  assert.equal(pax.expiryDate, undefined);
+  assert.equal(pax.fieldStatus.expiryDate, 'review');
+});
+
 test('NitroRunner.infer surfaces native error JSON cleanly', () => {
   const mock = createMockHybrid({
     parse: () => JSON.stringify({ error: 'Model not loaded' }),

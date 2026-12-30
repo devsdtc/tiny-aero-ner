@@ -462,3 +462,100 @@ test('a zero in the first document column does not hide the passport', async () 
   const { passengers } = await readPassengersFromXlsx(bytes, OPTS);
   assert.equal(passengers[0].documentCode, 'C1234567');
 });
+
+test('issue date, expiry date and issuing place are read from their columns', () => {
+  const { passengers, status } = readPassengersFromXlsx(
+    sheetOf([
+      ['Họ và tên', 'Ngày sinh', 'Số CCCD', 'Ngày cấp', 'Nơi cấp', 'Ngày hết hạn'],
+      ['Nguyễn Văn An', '15/03/1990', '001090123456', '10/05/2021', 'Cục Cảnh sát QLHC về TTXH', '15/03/2030'],
+      ['Trần Thị Bình', '20/08/1992', '001192123456', '10-May-2021', 'Hà Nội', '20/08/32'],
+      ['Lê Văn Chi', '11/11/1965', '001065123456', { dateSerial: 44326 }, '', 'Không thời hạn'],
+      ['Phạm Văn Dũng', '01/02/1988', '001088123456', '', '', ''],
+    ]),
+    OPTS
+  );
+  assert.equal(status, 'ok');
+  assert.deepEqual(
+    passengers.map((p) => [p.birthday, p.issueDate, p.issuePlace, p.expiryDate, p.status]),
+    [
+      ['1990-03-15', '2021-05-10', 'Cục Cảnh sát QLHC về TTXH', '2030-03-15', 'accepted'],
+      ['1992-08-20', '2021-05-10', 'Hà Nội', '2032-08-20', 'accepted'],
+      ['1965-11-11', '2021-05-10', undefined, undefined, 'accepted'],
+      ['1988-02-01', undefined, undefined, undefined, 'accepted'],
+    ]
+  );
+});
+
+test('document dates that cannot be right are left for review', () => {
+  const { passengers } = readPassengersFromXlsx(
+    sheetOf([
+      ['Họ và tên', 'Ngày sinh', 'Số hộ chiếu', 'Date of issue', 'Date of expiry'],
+      ['Nguyễn Văn An', '15/03/1990', 'B1234567', '10/05/2016', '10/05/2026'],
+      ['Trần Thị Bình', '20/08/1992', 'B1234568', '10/05/2032', '10/05/2022'],
+      ['Lê Văn Chi', '11/11/1985', 'B1234569', '10/05/2022', '31/02/2032'],
+    ]),
+    OPTS
+  );
+  assert.deepEqual(
+    passengers.map((p) => p.reasons),
+    [
+      ['DOC_EXPIRED'],
+      ['ISSUE_DATE_INVALID', 'EXPIRY_DATE_INVALID'],
+      ['EXPIRY_DATE_INVALID'],
+    ]
+  );
+  assert.ok(passengers.every((p) => p.status === 'review'));
+});
+
+test('a date and a place in one cell are separated', () => {
+  const { passengers } = readPassengersFromXlsx(
+    sheetOf([
+      ['Họ và tên', 'Số CCCD', 'Ngày cấp, nơi cấp'],
+      ['Nguyễn Văn An', '001090123456', '10/05/2021 tại Cục Cảnh sát'],
+      ['Trần Thị Bình', '001192123456', '11/06/2022 - Bộ Công an'],
+    ]),
+    OPTS
+  );
+  assert.deepEqual(
+    passengers.map((p) => [p.issueDate, p.issuePlace]),
+    [
+      ['2021-05-10', 'Cục Cảnh sát'],
+      ['2022-06-11', 'Bộ Công an'],
+    ]
+  );
+});
+
+test('with a CCCD and a passport, the dates are those of the returned document', () => {
+  const rows = [
+    ['Nguyễn Văn An', '001090123456', '10/05/2021', 'B1234567', '20/06/2032'],
+    ['Trần Thị Bình', '', '', 'B1234568', '21/06/2032'],
+  ];
+  for (const headers of [
+    ['Họ và tên', 'Số CCCD', 'Ngày cấp CCCD', 'Số hộ chiếu', 'Hạn hộ chiếu'],
+    ['Họ và tên', 'Số CCCD', 'Ngày cấp', 'Số hộ chiếu', 'Hạn hộ chiếu'],
+  ]) {
+    const { passengers } = readPassengersFromXlsx(sheetOf([headers, ...rows]), OPTS);
+    assert.deepEqual(
+      passengers.map((p) => [p.documentCode, p.issueDate, p.expiryDate]),
+      [
+        ['001090123456', '2021-05-10', undefined],
+        ['B1234568', undefined, '2032-06-21'],
+      ]
+    );
+  }
+});
+
+test('dates and places about something else are not the document', () => {
+  const { passengers, status } = readPassengersFromXlsx(
+    sheetOf([
+      ['Họ và tên', 'Số hộ chiếu', 'Hạn visa', 'Nơi cấp visa', 'Hạn thanh toán'],
+      ['Nguyễn Văn An', 'B1234567', '10/05/2027', 'Hà Nội', '10/02/2026'],
+    ]),
+    OPTS
+  );
+  assert.equal(status, 'ok');
+  assert.equal(passengers[0].birthday, undefined);
+  assert.equal(passengers[0].issueDate, undefined);
+  assert.equal(passengers[0].expiryDate, undefined);
+  assert.equal(passengers[0].issuePlace, undefined);
+});

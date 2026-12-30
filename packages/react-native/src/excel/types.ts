@@ -6,7 +6,10 @@ export type ExcelColumnRole =
   | 'birthday'
   | 'documentCode'
   | 'gender'
-  | 'passengerType';
+  | 'passengerType'
+  | 'issueDate'
+  | 'expiryDate'
+  | 'issuePlace';
 
 export type ExcelReasonCode =
   | 'INVALID_XLSX'
@@ -25,7 +28,10 @@ export type ExcelReasonCode =
   | 'MISSING_NAME'
   | 'DOC_CODE_UNRECOGNIZED'
   | 'TWO_DIGIT_YEAR'
-  | 'INVALID_FLIGHT_DATE';
+  | 'INVALID_FLIGHT_DATE'
+  | 'ISSUE_DATE_INVALID'
+  | 'EXPIRY_DATE_INVALID'
+  | 'DOC_EXPIRED';
 
 export interface ExcelColumnMapping {
   readonly fullName?: number;
@@ -39,6 +45,11 @@ export interface ExcelColumnMapping {
   readonly extraDocumentCodes?: readonly number[];
   readonly gender?: number;
   readonly passengerType?: number;
+  /** Several columns when each document has its own (e.g. `Hạn CCCD`, `Hạn hộ chiếu`). */
+  readonly issueDate?: number | readonly number[];
+  readonly expiryDate?: number | readonly number[];
+  /** May be the same column as `issueDate` (`Ngày cấp, nơi cấp`). */
+  readonly issuePlace?: number | readonly number[];
 }
 
 export interface ExcelSheetSummary {
@@ -66,6 +77,12 @@ export interface ExcelPassengerRow {
   readonly birthday?: string;
   readonly documentType?: 'CCCD' | 'PASSPORT';
   readonly documentCode?: string;
+  /** Issue date of the document (`YYYY-MM-DD`). */
+  readonly issueDate?: string;
+  /** Expiry date of the document (`YYYY-MM-DD`). */
+  readonly expiryDate?: string;
+  /** Issuing place of the document, as written in the file. */
+  readonly issuePlace?: string;
   readonly reasons: readonly ExcelReasonCode[];
 }
 

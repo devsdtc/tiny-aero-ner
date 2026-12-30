@@ -1,5 +1,6 @@
 #include "NativeParser.hpp"
 
+#include "DocumentDetails.hpp"
 #include "Tokenizer.hpp"
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <ctime>
 #include <iterator>
+#include <numeric>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -196,6 +198,7 @@ bool isValidVnProvinceCode(const std::string& code3) noexcept {
 
 struct ParsedDate {
   std::string iso;
+  bool isDate = false; // day, month and year were read, though the date may not exist
   bool notDob = false;
   std::vector<std::string> reasons;
 };
@@ -231,7 +234,9 @@ bool isCompactDateShape(const std::string& s) {
   return true;
 }
 
-ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso) {
+enum class DateOf : uint8_t { Birth, Document };
+
+ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso, DateOf use = DateOf::Birth) {
   ParsedDate res;
   const std::string s = trimAscii(rawSpan);
   if (s.empty()) { res.notDob = true; return res; }
@@ -241,7 +246,13 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
 
   auto finalize = [&](int y, int m, int d, bool twoDigit) -> ParsedDate {
     ParsedDate out = res;
-    if (!isValidCivilDate(y, m, d)) {
+    out.isDate = true;
+    const bool exists = isValidCivilDate(y, m, d);
+    if (use == DateOf::Document) {
+      if (exists) out.iso = formatDateIso(y, m, d);
+      return out;
+    }
+    if (!exists) {
       out.reasons.push_back("INVALID_DOB");
       return out;
     }
@@ -309,7 +320,7 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
     // Returns: 1=ok, 0=invalid format, -1=rejected (res already populated)
     const int twoKY = parseTwoK(sy);
     if (twoKY >= 0) {
-      if (twoKY > refYear) {
+      if (twoKY > refYear && use == DateOf::Birth) {
         res.notDob = true;
         res.reasons.push_back("DOB_OUT_OF_RANGE");
         return -1;
@@ -324,6 +335,11 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
     if (twoDigit) {
       const int cent = (refYear / 100) * 100;
       const int cand2000 = cent + y;
+      if (use == DateOf::Document) { // a document in use was not issued last century, nor does it last 50 years
+        outYear = cand2000 > refYear + 50 ? cand2000 - 100 : cand2000;
+        outTwoDigit = true;
+        return 1;
+      }
       if (cand2000 > refYear && cand2000 <= refYear + 15) {
         res.notDob = true;
         res.reasons.push_back("DOC_EXPIRED_OR_EXPIRY_CUE");
@@ -354,16 +370,21 @@ ParsedDate parseDateSpan(const std::string& rawSpan, const std::string& todayIso
     }
   }
 
-  // GDS alphanumeric: "15MAR1995" / "15MAR95" / "15MAR30"
+  // GDS alphanumeric: "15MAR1995" / "15MAR95" / "15MAR30", or "15-Mar-1995" / "15/Mar/1995"
   {
+    const auto skipSeparator = [&](size_t& i) {
+      while (i < folded.size() && std::isspace(static_cast<unsigned char>(folded[i]))) i++;
+      if (i < folded.size() && (folded[i] == '-' || folded[i] == '/' || folded[i] == '.')) i++;
+      while (i < folded.size() && std::isspace(static_cast<unsigned char>(folded[i]))) i++;
+    };
     size_t i = 0;
     while (i < folded.size() && std::isdigit(static_cast<unsigned char>(folded[i]))) i++;
     const std::string sd = folded.substr(0, i);
-    while (i < folded.size() && std::isspace(static_cast<unsigned char>(folded[i]))) i++;
+    skipSeparator(i);
     const size_t ms = i;
     while (i < folded.size() && std::isalpha(static_cast<unsigned char>(folded[i]))) i++;
     const std::string sm = Tokenizer::toAsciiUpper(folded.substr(ms, i - ms));
-    while (i < folded.size() && std::isspace(static_cast<unsigned char>(folded[i]))) i++;
+    skipSeparator(i);
     const std::string sy = folded.substr(i);
     if ((sd.size() == 1 || sd.size() == 2) && !sm.empty() && (sy.size() == 2 || sy.size() == 4) && allDigits(sy)) {
       const int m = parseMonthName(sm);
@@ -662,6 +683,7 @@ struct Field {
 
 struct Passenger {
   Field fullName, surname, givenName, gender, type, birthday, documentType, documentCode;
+  Field issueDate, expiryDate, issuePlace;
   bool needsReview = false;
   int32_t sourceStart = 0;
   int32_t sourceEnd = 0;
@@ -721,6 +743,57 @@ std::vector<std::tuple<size_t, size_t, float>> assignOneToOne(
   return out;
 }
 
+void addDocumentDetails(Passenger& px,
+                        const std::vector<DocumentDetails::Value>& details,
+                        const std::vector<Pnr2Engine::TokenInput>& tokens,
+                        const std::string& flightDateIso,
+                        const std::string& todayIso) {
+  using DocumentDetails::Kind;
+  for (const auto& d : details) {
+    Field& f = d.kind == Kind::IssueDate ? px.issueDate : d.kind == Kind::ExpiryDate ? px.expiryDate : px.issuePlace;
+    if (f.hasSpan) {
+      // Two different answers for one passenger: the first is suggested, the other offered.
+      if (d.value != f.value) {
+        if (!d.value.empty()) addUnique(f.alternatives, d.value);
+        addUnique(f.reasons, "LOW_CONFIDENCE");
+      }
+      continue;
+    }
+    f = {"review", d.value, "label", 0.0, true, tokens[static_cast<size_t>(d.tStart)].start,
+         tokens[static_cast<size_t>(d.tEnd - 1)].end, d.reasons, {}};
+    // Without a document number there is nothing for the detail to describe. Paired in doubt, the number may be
+    // another passenger's, and so may the detail.
+    if (px.documentCode.value.empty()) addUnique(f.reasons, "LOW_CONFIDENCE");
+    for (const char* doubt : {"LOW_CONFIDENCE", "COLUMN_PASTE_REVIEW"}) {
+      const auto& r = px.documentCode.reasons;
+      if (std::find(r.begin(), r.end(), doubt) != r.end()) addUnique(f.reasons, doubt);
+    }
+  }
+
+  Field& issue = px.issueDate;
+  Field& expiry = px.expiryDate;
+  const std::string& birthday = px.birthday.value;
+  if (issue.hasSpan && (issue.value.empty() || issue.value > todayIso || (!birthday.empty() && issue.value < birthday))) {
+    addUnique(issue.reasons, "ISSUE_DATE_INVALID");
+  }
+  if (expiry.hasSpan) {
+    if (expiry.value.empty() || (!birthday.empty() && expiry.value < birthday)) {
+      addUnique(expiry.reasons, "EXPIRY_DATE_INVALID");
+    } else if (expiry.value < flightDateIso) {
+      addUnique(expiry.reasons, "DOC_EXPIRED");
+    }
+  }
+  if (!issue.value.empty() && !expiry.value.empty() && issue.value >= expiry.value) {
+    addUnique(issue.reasons, "ISSUE_DATE_INVALID");
+    addUnique(expiry.reasons, "EXPIRY_DATE_INVALID");
+  }
+  for (Field* f : {&issue, &expiry, &px.issuePlace}) {
+    if (!f->hasSpan) continue;
+    f->status = f->reasons.empty() ? "accepted" : "review";
+    f->confidence = f->reasons.empty() ? 0.95 : 0.6;
+  }
+}
+
 ChunkResult parseSingleChunk(Pnr2Engine& engine,
                              const std::string& rawChunk,
                              const std::string& flightDateIso,
@@ -775,6 +848,30 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
   }
   if (!compact.empty() && doc.tokens.size() + compact.size() * COMPACT_DATE_EXTRA_TOKENS <= HARD_MAX_TOKENS) {
     doc.tokens = separateCompactDates(doc.tokens, compact);
+    if (!engine.inferTokens(doc.tokens, pred, errOut)) {
+      okOut = false;
+      return res;
+    }
+  }
+
+  // A labelled issuing place can look like a passenger (`Nơi cấp: Hà Nội`), and a labelled date like a birthday.
+  // When the model read one that way, it reads the text again without that value.
+  const DocumentDetails::DateReader readDocumentDate = [&](const std::string& text) {
+    auto pd = parseDateSpan(text, todayIso, DateOf::Document);
+    return DocumentDetails::Date{pd.isDate, std::move(pd.iso), std::move(pd.reasons)};
+  };
+  const auto labelled = DocumentDetails::locate(doc.tokens, pred.spans, readDocumentDate);
+  const auto allTokens = doc.tokens;
+  std::vector<int32_t> tokenIndex(allTokens.size()); // of each token the model saw, in `allTokens`
+  std::iota(tokenIndex.begin(), tokenIndex.end(), 0);
+  if (std::any_of(labelled.begin(), labelled.end(),
+                  [&](const auto& v) { return DocumentDetails::misread(v, pred.spans); })) {
+    std::erase_if(tokenIndex, [&](int32_t t) {
+      return std::any_of(labelled.begin(), labelled.end(),
+                         [&](const auto& v) { return t >= v.tStart && t < v.tEnd; });
+    });
+    doc.tokens.clear();
+    for (const int32_t t : tokenIndex) doc.tokens.push_back(allTokens[static_cast<size_t>(t)]);
     if (!engine.inferTokens(doc.tokens, pred, errOut)) {
       okOut = false;
       return res;
@@ -1032,6 +1129,23 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
   static constexpr const char* GENDER_STR[3] = {"", "M", "F"};
   static constexpr const char* TYPE_STR[4] = {"", "ADT", "CHD", "INF"};
 
+  // Issue date, expiry date and issuing place, read from their labels once everything above is settled.
+  std::vector<std::vector<DocumentDetails::Value>> details(names.size());
+  {
+    const auto original = [&](int32_t t) { return tokenIndex[static_cast<size_t>(t)]; };
+    DocumentDetails::Spans nameSpans;
+    std::vector<DocumentDetails::Document> documents;
+    for (size_t i = 0; i < names.size(); ++i) {
+      nameSpans.push_back(names[i].span);
+      nameSpans.back().tStart = original(names[i].span.tStart);
+      nameSpans.back().tEnd = original(names[i].span.tEnd - 1) + 1;
+      if (drafts[i].hasDoc) documents.push_back({i, original(drafts[i].doc.span.tStart)});
+    }
+    for (auto& d : DocumentDetails::assign(allTokens, labelled, nameSpans, std::move(documents))) {
+      details[d.passenger].push_back(std::move(d.value));
+    }
+  }
+
   for (size_t i = 0; i < names.size(); ++i) {
     const auto& ne = names[i];
     const auto& d = drafts[i];
@@ -1171,11 +1285,22 @@ ChunkResult parseSingleChunk(Pnr2Engine& engine,
       px.type = {"accepted", tType, "crf", tConf, true, tSpan.first, tSpan.second, {}, {}};
     }
 
+    // 6. Document details
+    addDocumentDetails(px, details[i], allTokens, flightDateIso, todayIso);
+    for (const Field* fp : {&px.issueDate, &px.expiryDate, &px.issuePlace}) {
+      if (!fp->hasSpan) continue;
+      expand(fp->spanStart, fp->spanEnd);
+      std::erase_if(res.unassigned, [&](const Unassigned& u) {
+        return u.kind == "date_non_dob" && u.start < fp->spanEnd && u.end > fp->spanStart;
+      });
+    }
+
     px.sourceStart = minO;
     px.sourceEnd = maxO;
     px.needsReview = d.hasInvalidDob;
     std::set<std::string> pw;
-    for (const Field* fp : {&px.fullName, &px.surname, &px.givenName, &px.gender, &px.type, &px.birthday, &px.documentType, &px.documentCode}) {
+    for (const Field* fp : {&px.fullName, &px.surname, &px.givenName, &px.gender, &px.type, &px.birthday, &px.documentType, &px.documentCode,
+                            &px.issueDate, &px.expiryDate, &px.issuePlace}) {
       for (const auto& r : fp->reasons) { pw.insert(r); res.warnings.insert(r); }
       if (fp->status == "review") px.needsReview = true;
     }
@@ -1231,6 +1356,9 @@ std::string serializeResultJson(const ChunkResult& res, double totalMs) {
     out.append(",\"birthday\":"); appendFieldJson(out, p.birthday);
     out.append(",\"documentType\":"); appendFieldJson(out, p.documentType);
     out.append(",\"documentCode\":"); appendFieldJson(out, p.documentCode);
+    out.append(",\"issueDate\":"); appendFieldJson(out, p.issueDate);
+    out.append(",\"expiryDate\":"); appendFieldJson(out, p.expiryDate);
+    out.append(",\"issuePlace\":"); appendFieldJson(out, p.issuePlace);
     out.append("},\"data\":{");
     bool firstD = true;
     auto maybeData = [&](const char* k, const Field& f) {
@@ -1249,6 +1377,9 @@ std::string serializeResultJson(const ChunkResult& res, double totalMs) {
     maybeData("birthday", p.birthday);
     maybeData("documentType", p.documentType);
     maybeData("documentCode", p.documentCode);
+    maybeData("issueDate", p.issueDate);
+    maybeData("expiryDate", p.expiryDate);
+    maybeData("issuePlace", p.issuePlace);
     out.append("},\"needsReview\":");
     out.append(p.needsReview ? "true" : "false");
     out.append(",\"sourceSpan\":[");

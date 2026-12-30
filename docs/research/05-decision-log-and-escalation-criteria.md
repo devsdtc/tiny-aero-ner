@@ -191,6 +191,15 @@
 - **Số thứ tự:** model ghép một phần theo thứ tự ("ngày thứ ba của tên thứ ba"). Đếm trên cả danh sách thì một khách thiếu ngày sinh làm lệch mọi khách sau, nên số đếm được đồng bộ lại theo số tên ở mỗi nhóm mới. Đo trên danh sách bịa 13 kiểu, có và không thiếu trường: trường `accepted` sai `532 → 15`, đúng `45.969 → 64.001` (so với bản trước). Ngày, số đứng trước tên trên cùng dòng lấy số thứ tự của tên đó; nếu vẫn bị ghép sang tên dòng khác thì là `review`.
 - **Còn lại (giới hạn của model, có từ trước):** danh sách ghi ngày sinh hoặc số giấy tờ ở dòng riêng phía trên tên, hoặc nhiều khách trên một dòng ngăn bằng dấu, vẫn có thể ghép nhầm. Danh sách xếp theo cột mà thiếu trường thì mọi ghép đều là `review`.
 
+### ADR-016: Đọc ngày cấp, ngày hết hạn, nơi cấp theo nhãn, không train lại
+- **Trạng thái:** Đã làm ngày 2026-12-30, chưa phát hành.
+- **Bối cảnh:** form đặt vé có ba ô này (không bắt buộc), nhưng trước đây chỉ ảnh giấy tờ mới trả về. Model chỉ biết một ngày "không phải ngày sinh" (`DATE_OTHER`), không phân biệt ngày cấp với ngày hết hạn, và không có nhãn cho nơi cấp. Nơi cấp còn hay bị đọc thành tên khách (`HA NOI`).
+- **Quyết định:** thêm bước riêng `cpp/DocumentDetails.cpp`, đọc theo nhãn sau khi model chạy. Người ta gần như luôn ghi nhãn cho ba thông tin này, vì thiếu nhãn thì chính người đọc cũng không phân biệt được. Đây là ngoại lệ có chủ ý của nguyên tắc "0 cue-word" ở ADR-007, chỉ cho ba field này; tên, ngày sinh và số giấy tờ vẫn do model quyết định.
+- **Khi model đọc nhầm** nơi cấp thành tên hoặc ngày cấp thành ngày sinh: bỏ các phần đã nhận ra khỏi văn bản rồi chạy model lại một lần. Danh sách 150 khách có đủ ba thông tin mất thêm khoảng 40–85 ms trên máy Mac; danh sách không có thì gần như không đổi.
+- **An toàn:** không có nhãn thì không đoán. Ngày sai lịch, ngược thứ tự hoặc hết hạn trước ngày bay là `review`.
+- **Đo trên 1.040 tin nhắn đánh giá (các field cũ):** `PEM 74,61% → 74,93%`, `FAR 3,68% → 3,64%`, `Cov 88,65% → 88,85%`, không bộ nào kém đi. Bộ đánh giá **không có đáp án** cho ba field mới, nên chúng mới được kiểm bằng test tự viết và soát bằng mắt.
+- **Chưa hỗ trợ:** hạn chỉ có tháng/năm, `không thời hạn` (để trống), ngày cấp dán thành cột riêng tách khỏi tên.
+
 ---
 
 ## 2. Tiêu chí nâng cấp có điều kiện (Pre-Registered Escalation Criteria)

@@ -802,7 +802,10 @@ test('Back side: two date labels in a row do not swap issue and expiry dates', (
     '15/03/2035',
     'Nơi cấp: Bộ Công an',
   ]);
-  assert.equal(res.passenger?.expiryDate, undefined);
+  assert.equal(res.passenger?.issueDate, '2021-05-10');
+  assert.equal(res.passenger?.expiryDate, '2035-03-15');
+  assert.equal(res.passenger?.fields.issueDate.status, 'review');
+  assert.equal(res.passenger?.fields.expiryDate.status, 'review');
   assert.equal(res.passenger?.issuePlace, 'Bộ Công an');
 });
 
@@ -1171,4 +1174,41 @@ test('an expired card is left for the user to review, until a valid date is veri
   const [expired] = dedupeIdDocumentResults([front, back('210315')]);
   assert.equal(expired.status, 'review');
   assert.equal(expired.passenger.expiryDate, '2021-03-15');
+});
+
+test('passport labels read before both dates still give issue date, expiry date and place', () => {
+  const [line1, line2] = makeTd3({
+    surname: 'NGUYEN',
+    givenName: 'VAN AN',
+    doc: 'B1234567',
+    dob: '900315',
+    sex: 'M',
+    exp: '320510',
+  });
+  const labels = ['Ngày cấp / Date of issue', 'Có giá trị đến / Date of expiry'];
+  const place = ['Nơi cấp / Place of issue', 'Cục Quản lý Xuất nhập cảnh'];
+  for (const dates of [
+    [...labels, '10/05/2022', '10/05/2032'],
+    [...labels, '10/05/2022 10/05/2032'],
+    [labels.join('  '), '10/05/2022', '10/05/2032'],
+    [...labels].reverse().concat('10/05/2022', '10/05/2032'),
+  ]) {
+    const { passenger } = parseIdDocument(
+      { textLines: ['HỘ CHIẾU / PASSPORT', ...dates, ...place, line1, line2] },
+      OPTS
+    );
+    assert.equal(passenger.issueDate, '2022-05-10');
+    assert.equal(passenger.fields.issueDate.status, 'review');
+    assert.equal(passenger.expiryDate, '2032-05-10');
+    assert.equal(passenger.fields.expiryDate.status, 'accepted');
+    assert.equal(passenger.issuePlace, 'Cục Quản lý Xuất nhập cảnh');
+  }
+
+  // Three dates: nothing says which two belong to these labels.
+  const unclear = parseIdDocument(
+    { textLines: ['PASSPORT', ...labels, '15/03/1990', '10/05/2022', '10/05/2032', line1, line2] },
+    OPTS
+  );
+  assert.equal(unclear.passenger.issueDate, undefined);
+  assert.equal(unclear.passenger.expiryDate, '2032-05-10');
 });

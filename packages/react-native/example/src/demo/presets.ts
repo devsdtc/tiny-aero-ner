@@ -37,6 +37,9 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
       'Giới tính: Nam',
       'Ngày sinh: 12 tháng 9 năm 1989',
       'Số CCCD: 036089112233',
+      'Ngày cấp: 10/05/2021',
+      'Nơi cấp: Cục Cảnh sát QLHC về TTXH',
+      'Ngày hết hạn: 12/09/2029',
     ].join('\n'),
   },
   {

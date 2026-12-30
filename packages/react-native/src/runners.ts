@@ -88,6 +88,13 @@ function mapNativeParseToInferResponse(
         ...(data.documentCode !== undefined
           ? { documentCode: data.documentCode }
           : {}),
+        ...(data.issueDate !== undefined ? { issueDate: data.issueDate } : {}),
+        ...(data.expiryDate !== undefined
+          ? { expiryDate: data.expiryDate }
+          : {}),
+        ...(data.issuePlace !== undefined
+          ? { issuePlace: data.issuePlace }
+          : {}),
         ...(Object.keys(fieldStatus).length > 0 ? { fieldStatus } : {}),
       };
     }

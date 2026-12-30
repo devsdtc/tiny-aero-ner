@@ -72,7 +72,10 @@ export type ReasonCode =
   | 'UNASSIGNED_TOKENS_DROPPED'
   | 'DOB_OUT_OF_RANGE'
   | 'DOC_EXPIRED_OR_EXPIRY_CUE'
-  | 'DUPLICATE_PASSENGER_HINT';
+  | 'DUPLICATE_PASSENGER_HINT'
+  | 'ISSUE_DATE_INVALID'
+  | 'EXPIRY_DATE_INVALID'
+  | 'DOC_EXPIRED';
 
 export type Span = readonly [number, number];
 
@@ -108,10 +111,14 @@ export interface PassengerFields {
   documentCode: FieldResult<string>;
 }
 
+/** Issue date, expiry date and issuing place: read by the C++ engine (`@datacomvn/tiny-aero-ner`) only. */
+export type DocumentDetailKey = 'issueDate' | 'expiryDate' | 'issuePlace';
+export type DocumentDetailResult = Omit<FieldResult<string>, 'source'> & { readonly source?: 'label' };
+
 export interface PassengerResult {
-  readonly fields: PassengerFields;
+  readonly fields: PassengerFields & Partial<Record<DocumentDetailKey, DocumentDetailResult>>;
   /** Contains ONLY `accepted` fields (never unreviewed candidates). */
-  readonly data: PassengerData;
+  readonly data: PassengerData & Partial<Record<DocumentDetailKey, string>>;
   readonly needsReview: boolean;
   readonly sourceSpan: Span;
   readonly warnings: readonly ReasonCode[];
