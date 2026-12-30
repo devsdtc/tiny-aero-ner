@@ -4,6 +4,8 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-30
+
 ### Added
 
 - **Issue date, expiry date and issuing place (`issueDate`, `expiryDate`, `issuePlace`) in Text NER and Excel.** Until now only ID photos returned them. All three are optional: a passenger without them is not marked for review.

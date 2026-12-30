@@ -192,7 +192,7 @@
 - **Còn lại (giới hạn của model, có từ trước):** danh sách ghi ngày sinh hoặc số giấy tờ ở dòng riêng phía trên tên, hoặc nhiều khách trên một dòng ngăn bằng dấu, vẫn có thể ghép nhầm. Danh sách xếp theo cột mà thiếu trường thì mọi ghép đều là `review`.
 
 ### ADR-016: Đọc ngày cấp, ngày hết hạn, nơi cấp theo nhãn, không train lại
-- **Trạng thái:** Đã làm ngày 2026-12-30, chưa phát hành.
+- **Trạng thái:** Đã áp dụng ngày 2026-12-30, từ bản `2.6.0`.
 - **Bối cảnh:** form đặt vé có ba ô này (không bắt buộc), nhưng trước đây chỉ ảnh giấy tờ mới trả về. Model chỉ biết một ngày "không phải ngày sinh" (`DATE_OTHER`), không phân biệt ngày cấp với ngày hết hạn, và không có nhãn cho nơi cấp. Nơi cấp còn hay bị đọc thành tên khách (`HA NOI`).
 - **Quyết định:** thêm bước riêng `cpp/DocumentDetails.cpp`, đọc theo nhãn sau khi model chạy. Người ta gần như luôn ghi nhãn cho ba thông tin này, vì thiếu nhãn thì chính người đọc cũng không phân biệt được. Đây là ngoại lệ có chủ ý của nguyên tắc "0 cue-word" ở ADR-007, chỉ cho ba field này; tên, ngày sinh và số giấy tờ vẫn do model quyết định.
 - **Khi model đọc nhầm** nơi cấp thành tên hoặc ngày cấp thành ngày sinh: bỏ các phần đã nhận ra khỏi văn bản rồi chạy model lại một lần. Danh sách 150 khách có đủ ba thông tin mất thêm khoảng 40–85 ms trên máy Mac; danh sách không có thì gần như không đổi.
