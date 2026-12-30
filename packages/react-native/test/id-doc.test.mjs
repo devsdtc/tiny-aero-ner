@@ -1212,3 +1212,133 @@ test('passport labels read before both dates still give issue date, expiry date 
   assert.equal(unclear.passenger.issueDate, undefined);
   assert.equal(unclear.passenger.expiryDate, '2032-05-10');
 });
+
+function readPassport({ country = 'VNM', nat = country, doc = 'B1234567' }) {
+  return parseIdDocument(
+    {
+      textLines: [
+        'PASSPORT',
+        'NGUYEN',
+        'VAN AN',
+        doc,
+        ...makeTd3({
+          country,
+          nat,
+          doc,
+          surname: 'NGUYEN',
+          givenName: 'VAN AN',
+          dob: '900315',
+          sex: 'M',
+          exp: '320510',
+        }),
+      ],
+    },
+    OPTS
+  );
+}
+
+test('Two-letter country codes go with the codes of the passport', () => {
+  for (const [code, alpha2] of [
+    ['VNM', 'VN'],
+    ['USA', 'US'],
+    ['CHE', 'CH'],
+    ['D', 'DE'],
+    ['DEU', 'DE'],
+    ['GBR', 'GB'],
+    ['GBD', 'GB'],
+    ['GBN', 'GB'],
+    ['GBO', 'GB'],
+    ['GBP', 'GB'],
+    ['GBS', 'GB'],
+    ['RKS', 'XK'],
+    // Valid, but not a country.
+    ['XXA', undefined],
+    ['UNO', undefined],
+    ['XOM', undefined],
+  ]) {
+    const { status, passenger } = readPassport({ country: code });
+    assert.equal(status, 'accepted', code);
+    assert.equal(passenger.nationality, code);
+    assert.equal(passenger.nationalityAlpha2, alpha2, code);
+    assert.equal(passenger.issuingCountry, code);
+    assert.equal(passenger.issuingCountryAlpha2, alpha2, code);
+    assert.equal('nationalityAlpha2' in passenger, alpha2 !== undefined);
+  }
+  const refugee = readPassport({ country: 'D', nat: 'XXB' }).passenger;
+  assert.equal(refugee.issuingCountryAlpha2, 'DE');
+  assert.equal(refugee.nationalityAlpha2, undefined);
+});
+
+test('A country code that does not exist is left for review', () => {
+  const nationality = readPassport({ country: 'FRA', nat: 'QQQ' });
+  assert.equal(nationality.status, 'review');
+  assert.deepEqual(nationality.reasons, ['MRZ_COUNTRY_UNKNOWN']);
+  assert.equal(nationality.passenger.nationality, 'QQQ');
+  assert.equal(nationality.passenger.nationalityAlpha2, undefined);
+  assert.deepEqual(nationality.passenger.fields.nationality, {
+    status: 'review',
+    value: 'QQQ',
+    reasons: ['MRZ_COUNTRY_UNKNOWN'],
+  });
+  assert.equal(nationality.passenger.fields.documentCode.status, 'accepted');
+
+  const issuer = readPassport({ country: 'QQQ', nat: 'FRA' });
+  assert.equal(issuer.status, 'review');
+  assert.equal(issuer.passenger.fields.nationality.status, 'accepted');
+  assert.equal(issuer.passenger.nationalityAlpha2, 'FR');
+  assert.equal(issuer.passenger.issuingCountryAlpha2, undefined);
+});
+
+test('Merging two photos keeps the country codes consistent', () => {
+  const qr = parseIdDocument(
+    {
+      qrPayloads: [
+        '001095123456||Nguyễn Văn An|15031995|Nam|Phú Thành, Yên Thành, Nghệ An|10052021',
+      ],
+    },
+    OPTS
+  );
+  assert.equal(qr.passenger.nationalityAlpha2, 'VN');
+  assert.equal(qr.passenger.issuingCountryAlpha2, undefined);
+  const back = (nat) =>
+    parseIdDocument(
+      {
+        textLines: makeTd1({
+          country: 'VNM',
+          nat,
+          doc: '095123456',
+          opt1: '001095123456',
+          dob: '950315',
+          sex: 'M',
+          exp: '350315',
+          surname: 'NGUYEN',
+          givenName: 'VAN AN',
+        }),
+      },
+      OPTS
+    );
+  // The QR says VNM, so a misread code on the back does not matter.
+  for (const nat of ['VNM', 'VNN']) {
+    const [merged, ...others] = dedupeIdDocumentResults([qr, back(nat)]);
+    assert.equal(others.length, 0);
+    assert.equal(merged.status, 'accepted', nat);
+    assert.equal(merged.passenger.nationality, 'VNM');
+    assert.equal(merged.passenger.nationalityAlpha2, 'VN');
+    assert.equal(merged.passenger.issuingCountry, 'VNM');
+    assert.equal(merged.passenger.issuingCountryAlpha2, 'VN');
+  }
+
+  // Two photos of one passport: the code that exists wins, whichever comes first.
+  const good = readPassport({ country: 'FRA' });
+  const bad = readPassport({ country: 'FRA', nat: 'FRQ' });
+  for (const pair of [
+    [good, bad],
+    [bad, good],
+  ]) {
+    const [merged, ...others] = dedupeIdDocumentResults(pair);
+    assert.equal(others.length, 0);
+    assert.equal(merged.status, 'accepted');
+    assert.equal(merged.passenger.nationality, 'FRA');
+    assert.equal(merged.passenger.nationalityAlpha2, 'FR');
+  }
+});

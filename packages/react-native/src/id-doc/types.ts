@@ -30,6 +30,7 @@ export type IdDocReasonCode =
   | 'MRZ_EXPIRY_INVALID'
   | 'MRZ_INDEFINITE_EXPIRY_UNVERIFIED'
   | 'MRZ_EXPIRED'
+  | 'MRZ_COUNTRY_UNKNOWN'
   | 'QR_MRZ_MISMATCH'
   | 'MULTIPLE_DOCUMENTS'
   | 'UNSUPPORTED_DOCUMENT_TYPE'
@@ -74,10 +75,20 @@ export interface IdDocPassenger {
   readonly birthday?: string;
   readonly documentType?: IdDocType;
   readonly documentCode?: string;
-  /** ISO 3166-1 alpha-3 nationality code (e.g. `'VNM'`). */
+  /**
+   * Nationality code as in the passport (ICAO 9303): ISO 3166-1 alpha-3 (e.g. `'VNM'`), or a code of its own
+   * such as `'D'` (Germany), `'GBN'` (British National Overseas) or `'XXA'` (stateless person).
+   */
   readonly nationality?: string;
-  /** ISO 3166-1 alpha-3 issuing country code when read from MRZ. */
+  /**
+   * ISO 3166-1 alpha-2 code for `nationality` (e.g. `'VN'`), missing when it is not a country. Its trust status
+   * is `fields.nationality.status`.
+   */
+  readonly nationalityAlpha2?: string;
+  /** Issuing country code when read from MRZ, same codes as `nationality`. */
   readonly issuingCountry?: string;
+  /** ISO 3166-1 alpha-2 code for `issuingCountry`, missing when it is not a country. */
+  readonly issuingCountryAlpha2?: string;
   /** Timezone-free civil date (`YYYY-MM-DD`) when read from QR `[6]` or printed card text. */
   readonly issueDate?: string;
   /** Issuing authority (`Nơi cấp`) when read from printed back-side card text. */

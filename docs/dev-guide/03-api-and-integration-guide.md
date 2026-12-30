@@ -100,6 +100,12 @@ Bản C++ (`parse()` của `@datacomvn/tiny-aero-ner`) trả thêm `issueDate`, 
 - Cả ba không bắt buộc: `missing` không làm `needsReview` thành `true`.
 - Excel (`readPassengersFromXlsx`) và ảnh giấy tờ (`parseIdDocument`) dùng cùng ba tên field này. Ảnh giấy tờ hết hạn thì mã là `MRZ_EXPIRED`, không phải `DOC_EXPIRED`.
 
+### Quốc tịch (chỉ ảnh giấy tờ)
+
+- `nationality`, `issuingCountry`: mã đúng như trên hộ chiếu, thường 3 chữ (`VNM`) nhưng có cả `D`, `GBN`. Dùng mã này khi xét visa.
+- `nationalityAlpha2`, `issuingCountryAlpha2`: mã 2 chữ (`VN`) để điền form. Trống khi mã không ứng với nước nào (`XXA`: người không quốc tịch), khi đó để người dùng tự chọn.
+- Chỉ tự điền `nationalityAlpha2` khi `fields.nationality.status` là `accepted`. Mã không tồn tại thì là `review` với lý do `MRZ_COUNTRY_UNKNOWN`.
+
 ---
 
 ## 2. Hiểu 3 trạng thái trên giao diện UI

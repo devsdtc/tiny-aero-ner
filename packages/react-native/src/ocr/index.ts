@@ -237,6 +237,7 @@ export async function scanDocument(
     ((first.result.status === 'rejected' &&
       first.result.reasons.includes('NO_QR_OR_MRZ_FOUND')) ||
       first.result.reasons.includes('MRZ_CHECK_DIGIT_FAILED') ||
+      first.result.reasons.includes('MRZ_COUNTRY_UNKNOWN') ||
       first.result.source === 'ocr-text');
 
   if (shouldRetry) {

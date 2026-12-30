@@ -219,3 +219,21 @@ test('printed text: the reading with the date of birth wins, in both passes', as
   const retried = await scanDocument('file:///tmp/front3.heic', OPTS);
   assert.equal(retried.passenger?.birthday, '1995-03-15');
 });
+
+test('a country code that does not exist is read again at 3200px', async () => {
+  dimsCalled.length = 0;
+  responder = (_uri, dim) => {
+    const line2 =
+      dim === 2048 ? PASSPORT_MRZ[1].replace('VNM', 'VNN') : PASSPORT_MRZ[1];
+    return JSON.stringify({
+      width: dim,
+      height: 1500,
+      qrPayloads: [],
+      textLines: [...PASSPORT_PRINT, PASSPORT_MRZ[0], line2],
+    });
+  };
+  const res = await scanDocument('file:///tmp/passport.jpg', OPTS);
+  assert.deepEqual(dimsCalled, [2048, 3200]);
+  assert.equal(res.status, 'accepted');
+  assert.equal(res.passenger?.nationalityAlpha2, 'VN');
+});

@@ -4,6 +4,18 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Two-letter country codes for ID photos (`parseIdDocument`, `scanDocument`):** `nationalityAlpha2` and `issuingCountryAlpha2` (`VN`, `US`), for all ISO 3166-1 countries. `nationality` and `issuingCountry` keep the code of the passport. `D` gives `DE`, the British `GBD`, `GBN`, `GBO`, `GBP`, `GBS` give `GB`, Kosovo's `RKS` gives `XK`. A code that is not a country, such as `XXA` (stateless person) or `UNO`, has no two-letter code.
+
+### Fixed
+
+- **Passports:** a nationality or issuing country that does not exist (`QQQ`) was `accepted`, because the MRZ has no check digit for it. It is now `review` with the new reason `MRZ_COUNTRY_UNKNOWN`, and `scanDocument` tries again at the higher resolution. A misreading that gives another real country cannot be detected.
+
+### Upgrading from 2.6.0
+
+- JavaScript only: nothing to rebuild.
+
 ## [2.6.0] - 2026-12-30
 
 ### Added

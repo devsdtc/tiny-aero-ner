@@ -32,6 +32,8 @@
 
 **Excel rows are never dropped silently:** a row with a birthday or document but no name is returned with `MISSING_NAME`; a document number in an unknown format is kept with `DOC_CODE_UNRECOGNIZED`; extra document columns fill empty cells of the first one.
 
+**Country codes:** the MRZ keeps its own code (`nationality`, `issuingCountry`) and a two-letter one is added (`nationalityAlpha2`, `issuingCountryAlpha2`) from ISO 3166-1 plus the codes of ICAO Doc 9303-3, section 5. ICAO lists `KS` for Kosovo; `XK` is returned because it is the one in common use. The MRZ has no check digit for these codes, so one that does not exist is `review` (`MRZ_COUNTRY_UNKNOWN`).
+
 **Document details (ADR-016):** `issueDate`, `expiryDate` and `issuePlace` columns are optional. One role may have several columns, and one column may hold both date and place; the values returned belong to the returned document. Columns about a visa, a payment or a booking deadline are ignored.
 
 ## 3. Open Items to Verify on Real Hardware/Cards

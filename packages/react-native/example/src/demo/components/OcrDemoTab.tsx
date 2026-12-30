@@ -340,7 +340,7 @@ export function OcrDemoTab() {
               {res.passenger.passengerType ?? '—'} ·{' '}
               {res.passenger.birthday ?? '—'}
               {res.passenger.nationality
-                ? ` · ${res.passenger.nationality}`
+                ? ` · ${res.passenger.nationality} (${res.passenger.nationalityAlpha2 ?? '—'})`
                 : ''}
             </Text>
             <Text style={styles.paxMeta}>

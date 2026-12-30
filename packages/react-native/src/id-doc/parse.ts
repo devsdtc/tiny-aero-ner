@@ -1,3 +1,4 @@
+import { countryAlpha2, isUnknownCountryCode } from './countries';
 import {
   foldAsciiLettersUpper,
   genderFromCccd,
@@ -31,6 +32,12 @@ const MRZ_ONLY_NAME_OR_DOC_REASONS = new Set<IdDocReasonCode>([
   'MRZ_NAME_MISMATCH_OCR',
   'MRZ_NAME_TRUNCATED',
   'MRZ_DOC_NUMBER_UNVERIFIED',
+]);
+
+/** Depend on the values kept after a merge, so they are worked out again there. */
+const MERGED_REASONS = new Set<IdDocReasonCode>([
+  'MRZ_EXPIRED',
+  'MRZ_COUNTRY_UNKNOWN',
 ]);
 
 type OptionalMetaKey =
@@ -135,13 +142,33 @@ function sanitizePrintedDates(
   };
 }
 
+type PassengerData = Omit<IdDocPassenger, 'fields'>;
+
+/** Added last, so the two-letter codes always go with the codes they stand for. */
+function withAlpha2(data: PassengerData): PassengerData {
+  const nationalityAlpha2 = countryAlpha2(data.nationality);
+  const issuingCountryAlpha2 = countryAlpha2(data.issuingCountry);
+  return {
+    ...data,
+    ...(nationalityAlpha2 ? { nationalityAlpha2 } : {}),
+    ...(issuingCountryAlpha2 ? { issuingCountryAlpha2 } : {}),
+  };
+}
+
+function hasUnknownCountry(data: PassengerData): boolean {
+  return (
+    isUnknownCountryCode(data.nationality) ||
+    isUnknownCountryCode(data.issuingCountry)
+  );
+}
+
 interface FieldProvenanceOptions {
   readonly printedMetaFields?: ReadonlySet<keyof IdDocPassengerFields>;
   readonly printedExpiryExpired?: boolean;
 }
 
 function buildFields(
-  passengerData: Omit<IdDocPassenger, 'fields'>,
+  passengerData: PassengerData,
   allReasons: readonly IdDocReasonCode[],
   provenance?: FieldProvenanceOptions
 ): IdDocPassengerFields {
@@ -214,9 +241,12 @@ function buildFields(
       r === 'QR_MRZ_MISMATCH'
   );
 
-  const natReasons = allReasons.filter(
+  const natReasons: IdDocReasonCode[] = allReasons.filter(
     (r) => r === 'MRZ_CHECK_DIGIT_FAILED' || r === 'UNSUPPORTED_DOCUMENT_TYPE'
   );
+  if (isUnknownCountryCode(passengerData.nationality)) {
+    natReasons.push('MRZ_COUNTRY_UNKNOWN');
+  }
 
   const issueReasons = allReasons.filter((r) => r === 'QR_FORMAT_UNKNOWN');
 
@@ -409,9 +439,12 @@ function buildPassengerFromQrAndMrz(
     ...extraTypeReasons,
     // An expired card is for the user to check, however its date was read.
     ...(printedExpiryExpired ? (['MRZ_EXPIRED'] as const) : []),
+    ...(hasUnknownCountry({ nationality, issuingCountry })
+      ? (['MRZ_COUNTRY_UNKNOWN'] as const)
+      : []),
   ]);
 
-  const passengerData: Omit<IdDocPassenger, 'fields'> = {
+  const passengerData = withAlpha2({
     fullName,
     ...(surname !== undefined ? { surname } : {}),
     ...(givenName !== undefined ? { givenName } : {}),
@@ -427,7 +460,7 @@ function buildPassengerFromQrAndMrz(
     ...(issuePlace !== undefined ? { issuePlace } : {}),
     ...(expiryDate !== undefined ? { expiryDate } : {}),
     ...(placeOfOrigin !== undefined ? { placeOfOrigin } : {}),
-  };
+  });
 
   // Document-level `status` reflects verified identity (QR/MRZ); any optional
   // fields enriched from unverified printed OCR carry field-level `status: 'review'`.
@@ -490,7 +523,7 @@ function buildPassengerFromPrinted(
 
   const gender = printed.gender ?? genderFromCccd(printed.documentCode);
 
-  const passengerData: Omit<IdDocPassenger, 'fields'> = {
+  const passengerData = withAlpha2({
     fullName: printed.fullName,
     ...(printed.surname !== undefined ? { surname: printed.surname } : {}),
     ...(printed.givenName !== undefined
@@ -517,7 +550,7 @@ function buildPassengerFromPrinted(
     ...(printed.placeOfOrigin !== undefined
       ? { placeOfOrigin: printed.placeOfOrigin }
       : {}),
-  };
+  });
 
   return {
     status: 'review',
@@ -576,12 +609,17 @@ function mergeMissingMetadata(
   if (!wp.issuingCountry && dp.issuingCountry) {
     mergedData.issuingCountry = dp.issuingCountry;
   }
-  if (!wp.nationality && dp.nationality) {
+  if (
+    dp.nationality &&
+    (!wp.nationality ||
+      (isUnknownCountryCode(wp.nationality) &&
+        !isUnknownCountryCode(dp.nationality)))
+  ) {
     mergedData.nationality = dp.nationality;
     updatedFields.nationality = dp.fields.nationality;
   }
 
-  const typedMerged = mergedData as Omit<IdDocPassenger, 'fields'>;
+  const typedMerged = withAlpha2(mergedData as PassengerData);
   const reasons = options.overrideReasons ?? winner.reasons;
   const rebuiltFields = options.overrideReasons
     ? buildFields(typedMerged, reasons)
@@ -611,13 +649,16 @@ function mergeMissingMetadata(
     }
   }
 
-  // The result says "expired" exactly when the expiry date it keeps does.
+  // The result says "expired" exactly when the expiry date it keeps does, and the same for its country codes.
   const expired = (
     finalFieldsMap.expiryDate as IdDocPassengerFields['expiryDate']
   ).reasons.includes('MRZ_EXPIRED');
   const finalReasons = uniqueReasons([
-    ...reasons.filter((r) => r !== 'MRZ_EXPIRED'),
+    ...reasons.filter((r) => !MERGED_REASONS.has(r)),
     ...(expired ? (['MRZ_EXPIRED'] as const) : []),
+    ...(hasUnknownCountry(typedMerged)
+      ? (['MRZ_COUNTRY_UNKNOWN'] as const)
+      : []),
   ]);
 
   const mergedIndices = options.overrideIndices ?? [
@@ -732,7 +773,7 @@ export function parseIdDocument(
         'PRINTED_TEXT_FALLBACK',
         ...(expired ? (['MRZ_EXPIRED'] as const) : []),
       ]);
-      const metaData: Omit<IdDocPassenger, 'fields'> = {
+      const metaData = withAlpha2({
         ...(backMeta.nationality !== undefined
           ? { nationality: backMeta.nationality }
           : {}),
@@ -748,7 +789,7 @@ export function parseIdDocument(
         ...(backMeta.placeOfOrigin !== undefined
           ? { placeOfOrigin: backMeta.placeOfOrigin }
           : {}),
-      };
+      });
       return {
         status: 'review',
         source: 'ocr-text',
@@ -930,10 +971,10 @@ export function dedupeIdDocumentResults(
           ...merged,
           status: 'review',
           passenger: patchedPassenger,
-          // Keeps what the merge worked out about the expiry date.
+          // Keeps what the merge worked out about the expiry date and the countries.
           reasons: uniqueReasons([
-            ...mergedReasons.filter((r) => r !== 'MRZ_EXPIRED'),
-            ...merged.reasons.filter((r) => r === 'MRZ_EXPIRED'),
+            ...mergedReasons.filter((r) => !MERGED_REASONS.has(r)),
+            ...merged.reasons.filter((r) => MERGED_REASONS.has(r)),
           ]),
         };
       }
