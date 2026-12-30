@@ -4,6 +4,8 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-30
+
 ### Changed
 
 - **`DocumentCamera` shows its photos from files, not from native bitmaps.** Bitmaps are freed as soon as the preview is written, so a closing screen can no longer draw a freed one (the cause behind the 2.3.1 and 2.3.2 fixes). Preview files are deleted when the screen closes and never reach the app.

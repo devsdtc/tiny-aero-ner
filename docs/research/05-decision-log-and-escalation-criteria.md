@@ -179,7 +179,7 @@
 - **Hệ quả:** `react-native-vision-camera`, `react-native-nitro-image`, `react-native-safe-area-context` là peer dependency tuỳ chọn: chỉ app dùng `/camera` mới cần cài.
 - **Đa ngôn ngữ (từ `2.4.0`):** chữ của màn chụp nằm trong lib (`vi`, `en`), app truyền `language`; không phụ thuộc thư viện i18n, không đoán theo ngôn ngữ máy. Câu chữ giữ trung tính để app nào cũng dùng được.
 - **Vòng đời ảnh (từ `2.3.1`):** ảnh chụp nằm trong thư mục riêng của lib ở cache. Đóng màn chụp thì xoá ảnh không gửi đi; ảnh đã gửi sống tới lần mở app sau.
-- **Hiển thị ảnh (sau `2.5.0`):** màn chụp chỉ hiển thị ảnh từ file bằng `Image` của React Native. Ảnh xem trước được ghi ra file nhỏ rồi giải phóng bitmap ngay, không đưa bitmap Nitro vào view: đó là nguồn gốc của lỗi vẽ ảnh đã giải phóng (`2.3.1`) và lỗi `dispose()` trên ảnh bị đóng băng (`2.3.2`). `nitro-image` vẫn phải cài vì VisionCamera link native vào nó; app không cần chuyển từ `expo-image`.
+- **Hiển thị ảnh (từ `2.5.1`):** màn chụp chỉ hiển thị ảnh từ file bằng `Image` của React Native. Ảnh xem trước được ghi ra file nhỏ rồi giải phóng bitmap ngay, không đưa bitmap Nitro vào view: đó là nguồn gốc của lỗi vẽ ảnh đã giải phóng (`2.3.1`) và lỗi `dispose()` trên ảnh bị đóng băng (`2.3.2`). `nitro-image` vẫn phải cài vì VisionCamera link native vào nó; app không cần chuyển từ `expo-image`.
 
 ---
 
