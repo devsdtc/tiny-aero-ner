@@ -27,7 +27,7 @@ function createMockHybrid(overrides = {}) {
       calls.push('getEngineInfo');
       return JSON.stringify({
         engine: 'nitro-cpp',
-        version: '2.6.0',
+        version: '2.7.0',
         modelFormat: 'PNR2',
         modelLoaded: true,
         rawBytes: 529212,
@@ -162,7 +162,7 @@ test('NitroRunner.parseAsync delegates to hybrid parseAsync()', async () => {
   assert.ok(mock.calls.some((c) => c.startsWith('parseAsync:')));
 });
 
-test('PureTsRunner reports 2.6.0 version', () => {
+test('PureTsRunner reports 2.7.0 version', () => {
   const runner = new PureTsRunner();
-  assert.equal(runner.getEngineInfo().version, '2.6.0');
+  assert.equal(runner.getEngineInfo().version, '2.7.0');
 });

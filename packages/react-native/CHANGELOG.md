@@ -4,6 +4,8 @@ All notable changes to `@datacomvn/tiny-aero-ner` are documented in this file.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-30
+
 ### Added
 
 - **Two-letter country codes for ID photos (`parseIdDocument`, `scanDocument`):** `nationalityAlpha2` and `issuingCountryAlpha2` (`VN`, `US`), for all ISO 3166-1 countries. `nationality` and `issuingCountry` keep the code of the passport. `D` gives `DE`, the British `GBD`, `GBN`, `GBO`, `GBP`, `GBS` give `GB`, Kosovo's `RKS` gives `XK`. A code that is not a country, such as `XXA` (stateless person) or `UNO`, has no two-letter code.
